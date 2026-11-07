@@ -68,6 +68,9 @@ SpannerDatabase.create('catalog').sql({ projectId, instance, database }).spanner
   8027, 8028, Spanner `ABORTED`. A node, tablet, PD or TiKV that cannot answer is
   `SqlUnavailableError`.
 - The retry itself belongs to transactions, which `@leyyo/sql` does not have yet (its `todo.md`).
+- `@leyyo/sql-knex` (4.1.10 and later) knows these drivers by their `tech`: `cockroachdb` on knex's
+  `cockroachdb` client, `yugabytedb` on `pg`, `tidb` on `mysql2`, each on the connection's own pool.
+  Spanner has no knex client.
 
 ## 6. Area, provider and rules
 
