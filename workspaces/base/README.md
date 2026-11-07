@@ -37,3 +37,23 @@ connections of `@leyyo/sql` (`sqls`, `@InjectSql`).
   `_USER`, `_PASSWORD`, `_POOL_*`, the timeouts, `_SSL`), which each driver's config class extends
   under its own `@Config`. It has no aliases: the variables of the protocol's library (`PGHOST`,
   ...) name another server.
+
+<!-- lists:start -->
+
+## Environment variables
+
+None: the package reads no environment variable.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The package defines no developer error codes.
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->

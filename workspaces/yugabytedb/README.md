@@ -71,3 +71,37 @@ const reports = NewsqlYugabytedb.create('reports')
   YugabyteDB's smart driver (load balancing over the nodes) is not used.
 - **Knex.** `import '@leyyo/newsql-yugabytedb/knex'` registers the `yugabytedb` type of `@leyyo/sql-knex`:
   `SqlKnex.create().configure('yugabytedb').attach()`.
+
+<!-- lists:start -->
+
+## Environment variables
+
+| Key                                      | Type                 | Default    | Secret | Aliases |
+| ---------------------------------------- | -------------------- | ---------- | ------ | ------- |
+| `NEWSQL_YUGABYTEDB_HOST`                 | text                 | (required) |        |         |
+| `NEWSQL_YUGABYTEDB_PORT`                 | integer \| undefined | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_DATABASE`             | text                 | (required) |        |         |
+| `NEWSQL_YUGABYTEDB_USER`                 | text                 | (required) |        |         |
+| `NEWSQL_YUGABYTEDB_PASSWORD`             | text \| undefined    | (optional) | secret |         |
+| `NEWSQL_YUGABYTEDB_POOL_MIN`             | number \| undefined  | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_POOL_MAX`             | number \| undefined  | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_POOL_IDLE_TIMEOUT_MS` | number \| undefined  | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_CONNECT_TIMEOUT_MS`   | integer \| undefined | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_STATEMENT_TIMEOUT_MS` | integer \| undefined | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_SSL`                  | boolean \| undefined | (optional) |        |         |
+
+Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The package defines no developer error codes.
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->

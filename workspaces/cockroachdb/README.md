@@ -69,3 +69,23 @@ const reports = NewsqlCockroachdb.create('reports')
   retry loop, go through `native` until `@leyyo/sql` has them.
 - **Knex.** `import '@leyyo/newsql-cockroachdb/knex'` registers the `cockroachdb` type of `@leyyo/sql-knex`:
   `SqlKnex.create().configure('cockroachdb').attach()`.
+
+<!-- lists:start -->
+
+## Environment variables
+
+None: the package reads no environment variable.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The package defines no developer error codes.
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->

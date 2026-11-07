@@ -68,3 +68,37 @@ const reports = NewsqlTidb.create('reports')
 - Parameters are `?` (an array) or `:name` (an object); `native` is mysql2's `Pool`.
 - **Knex.** `import '@leyyo/newsql-tidb/knex'` registers the `tidb` type of `@leyyo/sql-knex`:
   `SqlKnex.create().configure('tidb').attach()`.
+
+<!-- lists:start -->
+
+## Environment variables
+
+| Key                                | Type                 | Default    | Secret | Aliases |
+| ---------------------------------- | -------------------- | ---------- | ------ | ------- |
+| `NEWSQL_TIDB_HOST`                 | text                 | (required) |        |         |
+| `NEWSQL_TIDB_PORT`                 | integer \| undefined | (optional) |        |         |
+| `NEWSQL_TIDB_DATABASE`             | text                 | (required) |        |         |
+| `NEWSQL_TIDB_USER`                 | text                 | (required) |        |         |
+| `NEWSQL_TIDB_PASSWORD`             | text \| undefined    | (optional) | secret |         |
+| `NEWSQL_TIDB_POOL_MIN`             | number \| undefined  | (optional) |        |         |
+| `NEWSQL_TIDB_POOL_MAX`             | number \| undefined  | (optional) |        |         |
+| `NEWSQL_TIDB_POOL_IDLE_TIMEOUT_MS` | number \| undefined  | (optional) |        |         |
+| `NEWSQL_TIDB_CONNECT_TIMEOUT_MS`   | integer \| undefined | (optional) |        |         |
+| `NEWSQL_TIDB_STATEMENT_TIMEOUT_MS` | integer \| undefined | (optional) |        |         |
+| `NEWSQL_TIDB_SSL`                  | boolean \| undefined | (optional) |        |         |
+
+Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The package defines no developer error codes.
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->

@@ -75,3 +75,34 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
   refused credentials are `SqlAuthenticationError`.
 - With `SPANNER_EMULATOR_HOST` set the client library itself connects to the emulator.
 - Knex has no Spanner dialect, so there is no knex type for it.
+
+<!-- lists:start -->
+
+## Environment variables
+
+| Key                                   | Type                 | Default    | Secret | Aliases                |
+| ------------------------------------- | -------------------- | ---------- | ------ | ---------------------- |
+| `NEWSQL_SPANNER_PROJECT_ID`           | text \| undefined    | (optional) |        | `GOOGLE_CLOUD_PROJECT` |
+| `NEWSQL_SPANNER_INSTANCE`             | text                 | (required) |        |                        |
+| `NEWSQL_SPANNER_DATABASE`             | text                 | (required) |        |                        |
+| `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS` | integer \| undefined | (optional) |        |                        |
+
+Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
+
+## Errors
+
+The package defines no error classes.
+
+## Developer error codes
+
+The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
+
+| Code                                  | Message                                                  |
+| ------------------------------------- | -------------------------------------------------------- |
+| `leyyo.sql.spanner.positional-params` | Spanner takes named parameters (@id, @name) as an object |
+
+## Literals
+
+The package defines no literals.
+
+<!-- lists:end -->
