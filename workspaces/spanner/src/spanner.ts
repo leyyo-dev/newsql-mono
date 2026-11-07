@@ -1,8 +1,9 @@
 import { DeveloperError } from '@leyyo/core';
+import type { NewsqlBase } from '@leyyo/newsql';
 import {
   SqlAuthenticationError,
+  SqlBase,
   SqlConstraintError,
-  SqlDatabase,
   SqlDeadlockError,
   SqlQueryError,
   SqlSetup,
@@ -10,41 +11,22 @@ import {
   type SqlErrorClass,
   type SqlParams,
   type SqlResult,
-  type SqlSetupOptions,
+  type SqlSettings,
 } from '@leyyo/sql';
 import { Spanner, type Database, type SpannerOptions } from '@google-cloud/spanner';
+import { NewsqlSpannerConfig, type NewsqlSpannerOptions } from './config.ts';
 
-/** The options of `.sql(...)` for Spanner: which database, instead of a host and a user. */
-export interface SpannerSqlOptions {
-  /** The Google Cloud project; the project of the credentials when missing. */
-  readonly projectId?: string;
-  /** The Spanner instance. */
-  readonly instance: string;
-  /** The database in the instance. */
-  readonly database: string;
-  /** How long a statement may run. */
-  readonly statementTimeoutMs?: number;
-}
-
-/** Options a Spanner setup collects, by setup method. */
-export interface SpannerSetupOptions extends SqlSetupOptions<SpannerSqlOptions> {
-  readonly spanner?: SpannerOptions;
-}
-
-/** The setup of `SpannerDatabase`: `.sql(...)`, `.spanner(...)`, `.attach()`. */
-export class SpannerSetup extends SqlSetup<
-  SpannerDatabase,
-  SpannerSqlOptions,
-  SpannerSetupOptions
-> {
-  /**
-   * The client options of `@google-cloud/spanner` (`credentials`, `keyFilename`, `apiEndpoint`,
-   * ...). `projectId` of `.sql(...)` wins over the one given here.
-   */
-  spanner(options: SpannerOptions): this {
-    return this.set('spanner', options);
-  }
-}
+/**
+ * The setup of `NewsqlSpanner`: `.configure(...)`, `.native(...)` with the client options of
+ * `@google-cloud/spanner` (`credentials`, `keyFilename`, `apiEndpoint`, ...; `projectId` of the
+ * options wins), `.attach()`.
+ */
+export class NewsqlSpannerSetup extends SqlSetup<
+  NewsqlSpanner,
+  NewsqlSpannerOptions,
+  NewsqlSpannerOptions,
+  SpannerOptions
+> {}
 
 /** The first words of a schema change, run through `updateSchema`. */
 const DDL = new Set(['CREATE', 'ALTER', 'DROP', 'GRANT', 'REVOKE', 'RENAME', 'ANALYZE']);
@@ -83,34 +65,47 @@ const CREDENTIAL_MESSAGES = [/default credentials/i, /unable to detect a project
 
 /**
  * A Google Cloud Spanner database (GoogleSQL dialect) through `@google-cloud/spanner`:
- * `SpannerDatabase.create('main').sql({ projectId, instance, database }).attach()`. Parameters
+ * `NewsqlSpanner.create().configure(NEWSQL_SPANNER_CONFIG).attach()` reads `NEWSQL_SPANNER_*`,
+ * `.configure({ projectId, instance, database })` takes the options. Parameters
  * are named, `@id`, `@name` (an object). A query runs in a single-use read-only transaction, a
  * DML statement in a read-write transaction of its own, and a schema change (`CREATE`, `ALTER`,
  * `DROP`, ...) through `updateSchema`, awaited until it is done.
  */
-export class SpannerDatabase extends SqlDatabase<Database> {
-  private readonly _sql: SpannerSqlOptions;
-  private readonly _client: SpannerOptions;
+export class NewsqlSpanner
+  extends SqlBase<Database, NewsqlSpannerOptions>
+  implements NewsqlBase<Database, NewsqlSpannerOptions>
+{
+  /** Spanner has no host and no port. */
+  readonly defaultPort: undefined = undefined;
+  private readonly _library: SpannerOptions;
+  private _timeoutMs: number | undefined;
   private _spanner: Spanner | undefined;
 
   /** The setup of a Spanner database. */
-  static create(name?: string): SpannerSetup {
-    return new SpannerSetup(name, (o, n) => new SpannerDatabase(n, o));
+  static create(name?: string): NewsqlSpannerSetup {
+    return new NewsqlSpannerSetup(
+      name,
+      (settings, n, library) => new NewsqlSpanner(n, settings, library),
+      NewsqlSpannerConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<SpannerSetupOptions>) {
-    super('spanner', name);
-    // attach() checks that .sql(...) was called.
-    this._sql = options.sql ?? { instance: '', database: '' };
-    this._client = {
-      ...options.spanner,
-      ...(this._sql.projectId === undefined ? {} : { projectId: this._sql.projectId }),
-    };
+  protected constructor(
+    name: string,
+    settings: SqlSettings<NewsqlSpannerOptions, NewsqlSpannerOptions>,
+    library: SpannerOptions | undefined,
+  ) {
+    super('spanner', name, settings, library);
+    this._library = library ?? {};
   }
 
-  protected async open(): Promise<Database> {
-    const spanner = new Spanner(this._client);
-    const database = spanner.instance(this._sql.instance).database(this._sql.database);
+  protected async open(options: NewsqlSpannerOptions): Promise<Database> {
+    this._timeoutMs = options.statementTimeoutMs;
+    const spanner = new Spanner({
+      ...this._library,
+      ...(options.projectId === undefined ? {} : { projectId: options.projectId }),
+    });
+    const database = spanner.instance(options.instance).database(options.database);
     try {
       await database.run({ sql: 'SELECT 1', ...this._gax() });
     } catch (e) {
@@ -204,9 +199,9 @@ export class SpannerDatabase extends SqlDatabase<Database> {
     return undefined;
   }
 
-  /** The call options of a statement: its timeout, when `.sql(...)` gives one. */
+  /** The call options of a statement: its timeout, when the options give one. */
   private _gax(): { gaxOptions?: { timeout: number } } {
-    const timeout = this._sql.statementTimeoutMs;
+    const timeout = this._timeoutMs;
     return timeout === undefined ? {} : { gaxOptions: { timeout } };
   }
 

@@ -9,7 +9,7 @@ takes their connections through DI like any other SQL connection. The scope is t
 leyyo/sql-mono (its `design.md`, section 1): one setup chain, named connections in the lifecycle,
 one `execute`, one set of errors, the library's own client (`native`) for the rest.
 
-## 2. No base package
+## 2. The base package, no pool of its own
 
 A NewSQL database is a SQL database. Its connections belong in the pool of `@leyyo/sql`:
 
@@ -19,42 +19,51 @@ A NewSQL database is a SQL database. Its connections belong in the pool of `@ley
 - what builds on SQL connections (`@leyyo/sql-knex`, `@leyyo/scheduler-sql`, the SQL drivers of
   other monorepos) works on them without knowing them.
 
-A base package of its own (`@leyyo/newsql`, `newsqls.get`) would split the SQL connections into
-two pools and give these packages nothing they need. So every workspace here is a driver of
-`@leyyo/sql`, as `@leyyo/sql-{role}` is in sql-mono.
+So there is no `newsqls` pool. Since 2026-11-08 (the leyyo `dsr` rule)
+there is a base package, `@leyyo/newsql` in `workspaces/base`, with what the drivers share:
+`NewsqlBase<N, O, C>`, an interface every driver class implements (the drivers extend the classes
+of sql-mono, so it cannot be an abstract class), and `NewsqlServerConfig`, the fields of a
+server's config.
 
 ## 3. Packages
 
-| Folder                   | Package                     | Builds on                                             | `tech`        | Port  |
-| ------------------------ | --------------------------- | ----------------------------------------------------- | ------------- | ----- |
-| `workspaces/cockroachdb` | `@leyyo/newsql-cockroachdb` | `@leyyo/sql-postgres` (`PostgresDatabase`)            | `cockroachdb` | 26257 |
-| `workspaces/yugabytedb`  | `@leyyo/newsql-yugabytedb`  | `@leyyo/sql-postgres` (`PostgresDatabase`)            | `yugabytedb`  | 5433  |
-| `workspaces/tidb`        | `@leyyo/newsql-tidb`        | `@leyyo/sql-mysql` (`MysqlDatabase`)                  | `tidb`        | 4000  |
-| `workspaces/spanner`     | `@leyyo/newsql-spanner`     | `@leyyo/sql` (`SqlDatabase`), `@google-cloud/spanner` | `spanner`     | -     |
+| Folder                   | Package                     | Builds on                                         | `tech`        | Port  |
+| ------------------------ | --------------------------- | ------------------------------------------------- | ------------- | ----- |
+| `workspaces/base`        | `@leyyo/newsql`             | `@leyyo/sql`                                      | -             | -     |
+| `workspaces/cockroachdb` | `@leyyo/newsql-cockroachdb` | `@leyyo/sql-postgres` (`SqlPostgres`)             | `cockroachdb` | 26257 |
+| `workspaces/yugabytedb`  | `@leyyo/newsql-yugabytedb`  | `@leyyo/sql-postgres` (`SqlPostgres`)             | `yugabytedb`  | 5433  |
+| `workspaces/tidb`        | `@leyyo/newsql-tidb`        | `@leyyo/sql-mysql` (`SqlMysql`)                   | `tidb`        | 4000  |
+| `workspaces/spanner`     | `@leyyo/newsql-spanner`     | `@leyyo/sql` (`SqlBase`), `@google-cloud/spanner` | `spanner`     | -     |
 
 - CockroachDB, YugabyteDB and TiDB speak the protocol of PostgreSQL or MySQL. Their drivers extend
   the driver class of sql-mono and take its library through it (a peer dependency), so the process
   keeps one `pg` and one `mysql2`. They add the database's port, its `tech` and its own error
-  codes; the setup is the parent's (`.sql(...)` and `.pg(...)` or `.mysql(...)`).
-- Spanner has a protocol of its own. Its driver extends `SqlDatabase`, installs
+  codes; the setup extends the parent's (`.configure(...)`, `.native(...)`), the config is the
+  driver's own (`NEWSQL_{DRIVER}_*`).
+- Spanner has a protocol of its own. Its driver extends `SqlBase`, installs
   `@google-cloud/spanner` and re-exports it.
 
 ## 4. Setup
 
 ```ts
-CockroachDatabase.create('orders').sql({ host, database, user, password }).attach();
-YugabyteDatabase.create('ledger').sql({ host, database, user, password }).pg({ ... }).attach();
-TidbDatabase.create('events').sql({ host, database, user, password }).mysql({ ... }).attach();
-SpannerDatabase.create('catalog').sql({ projectId, instance, database }).spanner({ ... }).attach();
+NewsqlCockroachdb.create().configure(NEWSQL_COCKROACHDB_CONFIG).attach(); // NEWSQL_COCKROACHDB_*
+NewsqlYugabytedb.create('ledger').configure({ host, database, user }).native({ ... }).attach();
+NewsqlTidb.create('events').configure(NEWSQL_TIDB_CONFIG).attach(); // NEWSQL_TIDB_EVENTS_*
+NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).attach();
 ```
 
+- Each driver has its options type (the parent's for the wire-protocol drivers), its on-demand
+  config class `Newsql{Driver}Config` and its FQN. The config of a wire-protocol driver extends
+  `NewsqlServerConfig`: no aliases and no fallback to `SQL_POSTGRES_*` or `SQL_MYSQL_*`, which name
+  another server (`dsr.5.7`). The password is optional: CockroachDB in insecure mode, YugabyteDB
+  and TiDB by default take none.
 - The setups of the wire-protocol drivers extend the parent's setup and only narrow the type
-  `.attach()` returns. A port given by `.sql(...)` or by the driver method wins over the default.
-- Spanner's `.sql(...)` takes `SpannerSqlOptions` (`projectId`, `instance`, `database`,
-  `statementTimeoutMs`) instead of `SqlServerOptions`: there is no host, user or password; the
-  credentials are the client's.
-- `sqls.get(PostgresDatabase, name)` finds a CockroachDB or YugabyteDB connection too: they are
-  `PostgresDatabase`s.
+  `.attach()` returns. A port given by the options or by `.native(...)` wins over the default.
+- Spanner's options (`projectId`, `instance`, `database`, `statementTimeoutMs`) replace a host,
+  a user and a password; the credentials are the client's. `GOOGLE_CLOUD_PROJECT` is the alias of
+  its project.
+- `sqls.get(SqlPostgres, name)` finds a CockroachDB or YugabyteDB connection too: they are
+  `SqlPostgres`es.
 
 ## 5. Statements and errors
 
@@ -68,13 +77,16 @@ SpannerDatabase.create('catalog').sql({ projectId, instance, database }).spanner
   8027, 8028, Spanner `ABORTED`. A node, tablet, PD or TiKV that cannot answer is
   `SqlUnavailableError`.
 - The retry itself belongs to transactions, which `@leyyo/sql` does not have yet (its `todo.md`).
-- `@leyyo/sql-knex` (4.1.10 and later) knows these drivers by their `tech`: `cockroachdb` on knex's
-  `cockroachdb` client, `yugabytedb` on `pg`, `tidb` on `mysql2`, each on the connection's own pool.
-  Spanner has no knex client.
+- Knex: `import '@leyyo/newsql-cockroachdb/knex'` (and `-yugabytedb`, `-tidb`) registers the type in
+  `sqlKnexTypes` of `@leyyo/sql-knex` (4.1.12 and later): `cockroachdb` on knex's `cockroachdb`
+  client, `yugabytedb` on `pg`, `tidb` on `mysql2`, each on the connection's own pool.
+  `@leyyo/sql-knex` is an optional peer. Spanner has no knex client.
 
 ## 6. Area, provider and rules
 
 Decided with leyyo/common-mono on 2026-11-07: no area and no provider kind (`prv.6.1`: databases
 are not providers). The leyyo rules describe newsql-mono in `mon.11.25`: no base package and no
-pool of its own, every package a driver of `@leyyo/sql`, and a driver on a protocol a driver of
-sql-mono already speaks extends that driver as a peer dependency.
+pool of its own, every driver a driver of `@leyyo/sql`, and a driver on a protocol a driver of
+sql-mono already speaks extends that driver as a peer dependency. Since 2026-11-08 the drivers
+follow the leyyo `dsr` rule: the base package `@leyyo/newsql`, the names `Newsql{Driver}`,
+`.configure(...)` and `.native(...)`, on-demand configs `NEWSQL_{DRIVER}_*`.

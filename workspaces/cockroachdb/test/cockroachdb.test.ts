@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { config, envSource } from '@leyyo/core';
 import {
   SqlConstraintError,
   SqlDeadlockError,
@@ -8,33 +9,31 @@ import {
   type SqlServerOptions,
 } from '@leyyo/sql';
 import { sqlSuite } from '@leyyo/sql/testing';
-import { PostgresDatabase } from '@leyyo/sql-postgres';
-import { CockroachDatabase } from '@leyyo/newsql-cockroachdb';
+import { SqlPostgres } from '@leyyo/sql-postgres';
+import { NewsqlCockroachdb, NewsqlCockroachdbConfig } from '@leyyo/newsql-cockroachdb';
+import '@leyyo/newsql-cockroachdb/knex';
+import { knexes, SqlKnex, SqlKnexHost, sqlKnexTypes } from '@leyyo/sql-knex';
 
-// Runs against a real server when COCKROACH_URL is set
-// (postgres://user:password@host:port/database); skipped otherwise.
-const url = process.env['COCKROACH_URL'];
+// Runs against a real server when NEWSQL_COCKROACHDB_HOST is set, with the other NEWSQL_COCKROACHDB_* keys of
+// its config; skipped otherwise.
+const isSet = process.env['NEWSQL_COCKROACHDB_HOST'] !== undefined;
 
-/** The options of `.sql(...)` from a connection URL. */
-function optionsOf(value: string): SqlServerOptions {
-  const parsed = new URL(value);
-  return {
-    host: parsed.hostname,
-    ...(parsed.port === '' ? {} : { port: Number(parsed.port) }),
-    database: parsed.pathname.slice(1),
-    user: decodeURIComponent(parsed.username),
-    password: decodeURIComponent(parsed.password),
-  };
+/** The parent's `open`, which the port tests watch instead of connecting. */
+interface Opener {
+  open(options: { readonly port?: number | undefined }): Promise<unknown>;
 }
 
 const SQL: SqlServerOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
 
-describe.skipIf(url === undefined)('[2] CockroachDB server', () => {
+describe.skipIf(!isSet)('[2] CockroachDB server', () => {
+  beforeAll(() => {
+    config.load({ sources: [envSource()] });
+  });
+
   sqlSuite(2, {
+    // The suite names its connections; the values come from the loaded config.
     attach: (name) =>
-      CockroachDatabase.create(name)
-        .sql(optionsOf(url ?? ''))
-        .attach(),
+      NewsqlCockroachdb.create(name).configure(config.get(NewsqlCockroachdbConfig)).attach(),
     dialect: {
       create: (t) => `CREATE TABLE ${t} (id INT8 PRIMARY KEY, name STRING NOT NULL UNIQUE)`,
       drop: (t) => `DROP TABLE ${t}`,
@@ -52,23 +51,24 @@ describe('[3.1] setup', () => {
   });
 
   it('[3.1.1] is a PostgreSQL connection of its own tech, in the pool of @leyyo/sql', () => {
-    const db = CockroachDatabase.create('crdb').sql(SQL).attach();
-    expect(db).toBeInstanceOf(CockroachDatabase);
+    const db = NewsqlCockroachdb.create('crdb').configure(SQL).attach();
+    expect(db).toBeInstanceOf(NewsqlCockroachdb);
     expect(db.tech).toBe('cockroachdb');
-    expect(sqls.get(CockroachDatabase, 'crdb')).toBe(db);
-    expect(sqls.get(PostgresDatabase, 'crdb')).toBe(db);
+    expect(sqls.get(NewsqlCockroachdb, 'crdb')).toBe(db);
+    expect(sqls.get(SqlPostgres, 'crdb')).toBe(db);
   });
 
   it('[3.1.2] connects to port 26257 when none is given', async () => {
-    const db = CockroachDatabase.create()
-      .sql({ ...SQL, host: '127.0.0.1', connectTimeoutMs: 1000 })
-      .attach();
-    const error = await db.connect().then(
-      () => undefined,
-      (e: unknown) => e,
-    );
-    expect(error).toBeInstanceOf(SqlUnavailableError);
-    expect(((error as SqlUnavailableError).$causes[0] as { port?: number }).port).toBe(26257);
+    const open = vi
+      .spyOn(SqlPostgres.prototype as unknown as Opener, 'open')
+      .mockRejectedValue(new Error('stop'));
+    try {
+      const db = NewsqlCockroachdb.create().configure(SQL).attach();
+      await db.connect().catch(() => undefined);
+      expect(open.mock.calls[0]?.[0].port).toBe(26257);
+    } finally {
+      open.mockRestore();
+    }
   });
 });
 
@@ -82,7 +82,7 @@ describe('[3.2] error mapping', () => {
     Object.assign(new Error('pg failed'), fields);
 
   it('[3.2.1] maps the codes of CockroachDB and keeps those of PostgreSQL', () => {
-    const db = CockroachDatabase.create().sql(SQL).attach();
+    const db = NewsqlCockroachdb.create().configure(SQL).attach();
     const cases: [string, unknown][] = [
       ['40001', SqlDeadlockError],
       ['40003', SqlUnavailableError],
@@ -94,5 +94,30 @@ describe('[3.2] error mapping', () => {
       expect(db.mapError(pgError({ code })), code).toBeInstanceOf(cls);
     }
     expect(db.mapError(pgError({ code: 'ECONNREFUSED' }))).toBeInstanceOf(SqlUnavailableError);
+  });
+});
+
+describe('[3.3] knex', () => {
+  afterEach(async () => {
+    await new SqlKnexHost().close();
+    knexes.$testReset();
+    sqls.$testReset();
+  });
+
+  it('[3.3.1] importing /knex registers the type of the knexes', async () => {
+    const entry = sqlKnexTypes.find('cockroachdb');
+    expect(entry?.packageName).toBe('@leyyo/newsql-cockroachdb');
+    expect(await entry?.load()).toBe(NewsqlCockroachdb);
+    const kx = SqlKnex.create('cockroachdb').configure('cockroachdb', SQL).attach();
+    expect(kx.type).toBe('cockroachdb');
+  });
+
+  it.skipIf(!isSet)('[3.3.2] runs on a connection of its own, read from the config', async () => {
+    config.load({ sources: [envSource()] });
+    const kx = SqlKnex.create().configure('cockroachdb').attach();
+    await new SqlKnexHost().resolve();
+    expect(kx.isOwned).toBe(true);
+    const rows: unknown = await kx.native.raw('SELECT 1 AS one');
+    expect(rows).toBeDefined();
   });
 });

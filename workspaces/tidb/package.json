@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/newsql-tidb",
-  "version": "4.1.1",
+  "version": "4.1.2",
   "description": "The TiDB driver of the Leyyo SQL base, on the mysql2 of @leyyo/sql-mysql",
   "keywords": [
     "leyyo",
@@ -31,6 +31,11 @@
       "@leyyo/newsql-mono": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./knex": {
+      "@leyyo/newsql-mono": "./src/knex.ts",
+      "types": "./dist/knex.d.ts",
+      "default": "./dist/knex.js"
     }
   },
   "files": [
@@ -56,13 +61,22 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.64",
-    "@leyyo/sql": "^4.1.7",
-    "@leyyo/sql-mysql": "^4.1.7"
+    "@leyyo/core": "^4.1.77",
+    "@leyyo/sql": "^4.1.14",
+    "@leyyo/sql-mysql": "^4.1.14",
+    "@leyyo/newsql": "^4.1.1",
+    "@leyyo/sql-knex": "^4.1.14"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.64",
-    "@leyyo/sql": "^4.1.7",
-    "@leyyo/sql-mysql": "^4.1.7"
+    "@leyyo/core": "^4.1.77",
+    "@leyyo/sql": "^4.1.14",
+    "@leyyo/sql-mysql": "^4.1.14",
+    "@leyyo/newsql": "*",
+    "@leyyo/sql-knex": "^4.1.14"
+  },
+  "peerDependenciesMeta": {
+    "@leyyo/sql-knex": {
+      "optional": true
+    }
   }
 }

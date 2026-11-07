@@ -32,11 +32,13 @@
 NewSQL databases of the Leyyo platform for Node.js: drivers of the SQL base `@leyyo/sql` of
 leyyo/sql-mono. A NewSQL database is a SQL database, so its connections are SQL connections: set up
 like the others, in the same pool (`sqls`), injected with `@InjectSql`, opened at bootstrap and
-closed at shutdown by `SqlHost`, with the same `execute` and the same error classes. There is no
-base package here. All workspaces share one version.
+closed at shutdown by `SqlHost`, with the same `execute` and the same error classes. The base
+package `@leyyo/newsql` holds what the drivers share (`NewsqlBase`, `NewsqlServerConfig`); there is
+no pool of its own. All workspaces share one version.
 
 | Workspace   | Folder                   | Package                     | What it is                                              |
 | ----------- | ------------------------ | --------------------------- | ------------------------------------------------------- |
+| base        | `workspaces/base`        | `@leyyo/newsql`             | `NewsqlBase` and the server config of the drivers       |
 | cockroachdb | `workspaces/cockroachdb` | `@leyyo/newsql-cockroachdb` | CockroachDB, on the `pg` of `@leyyo/sql-postgres`       |
 | yugabytedb  | `workspaces/yugabytedb`  | `@leyyo/newsql-yugabytedb`  | YugabyteDB (YSQL), on the `pg` of `@leyyo/sql-postgres` |
 | tidb        | `workspaces/tidb`        | `@leyyo/newsql-tidb`        | TiDB, on the `mysql2` of `@leyyo/sql-mysql`             |

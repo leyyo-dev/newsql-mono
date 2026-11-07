@@ -1,5 +1,17 @@
-import { SqlDeadlockError, SqlUnavailableError, type SqlErrorClass } from '@leyyo/sql';
-import { PostgresDatabase, PostgresSetup, type PostgresSetupOptions } from '@leyyo/sql-postgres';
+import type { NewsqlBase } from '@leyyo/newsql';
+import {
+  SqlDeadlockError,
+  SqlUnavailableError,
+  type SqlErrorClass,
+  type SqlSettings,
+} from '@leyyo/sql';
+import { SqlPostgres, SqlPostgresSetup } from '@leyyo/sql-postgres';
+import { NewsqlCockroachdbConfig, type NewsqlCockroachdbOptions } from './config.ts';
+
+/** The client of the Postgres driver's library, taken through that driver (its library is its peer). */
+type Pool = SqlPostgres['native'];
+/** The options of `.native(...)`, as the Postgres driver takes them. */
+type PoolConfig = NonNullable<Parameters<SqlPostgresSetup['native']>[0]>;
 
 /** The port of CockroachDB's SQL interface. */
 const DEFAULT_PORT = 26257;
@@ -17,34 +29,54 @@ const CODES: Readonly<Record<string, SqlErrorClass>> = {
   '58C01': SqlUnavailableError,
 };
 
-/** The setup of `CockroachDatabase`: `.sql(...)`, `.pg(...)`, `.attach()`. */
-export class CockroachSetup extends PostgresSetup {
+/** The setup of `NewsqlCockroachdb`: `.configure(...)`, `.native(...)`, `.attach()`. */
+export class NewsqlCockroachdbSetup extends SqlPostgresSetup {
   /**
    * Creates the connection and adds it to the pool; it opens at bootstrap.
    * @throws {DeveloperError} the checks of `SqlSetup.attach`.
    */
-  override attach(): CockroachDatabase {
-    return super.attach() as CockroachDatabase;
+  override attach(): NewsqlCockroachdb {
+    return super.attach() as NewsqlCockroachdb;
   }
 }
 
 /**
  * A CockroachDB database through a pg pool:
- * `CockroachDatabase.create('main').sql({ host, database, user, password }).attach()`. The port
+ * `NewsqlCockroachdb.create().configure(NEWSQL_COCKROACHDB_CONFIG).attach()`. The port
  * is 26257 when missing; parameters are positional, `$1`, `$2`, ... (an array). A transaction
  * CockroachDB asks to retry (SQLSTATE `40001`) is `SqlDeadlockError`.
  */
-export class CockroachDatabase extends PostgresDatabase {
+export class NewsqlCockroachdb
+  extends SqlPostgres
+  implements NewsqlBase<Pool, NewsqlCockroachdbOptions>
+{
   /** The driver. */
   override readonly tech: string = 'cockroachdb';
+  /** The port of CockroachDB when the options give none. */
+  readonly defaultPort: number = DEFAULT_PORT;
 
   /** The setup of a CockroachDB database. */
-  static override create(name?: string): CockroachSetup {
-    return new CockroachSetup(name, (o, n) => new CockroachDatabase(n, o));
+  static override create(name?: string): NewsqlCockroachdbSetup {
+    return new NewsqlCockroachdbSetup(
+      name,
+      (settings, n, library) => new NewsqlCockroachdb(n, settings, library),
+      NewsqlCockroachdbConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<PostgresSetupOptions>) {
-    super(name, CockroachDatabase._withPort(options));
+  protected constructor(
+    name: string,
+    settings: SqlSettings<NewsqlCockroachdbOptions, NewsqlCockroachdbOptions>,
+    library: PoolConfig | undefined,
+  ) {
+    super(name, settings, library);
+  }
+
+  /** Opens with the default port when neither the options nor `.native(...)` give one. */
+  protected override open(options: NewsqlCockroachdbOptions): Promise<Pool> {
+    const library = this.$leyyo.library as PoolConfig | undefined;
+    const hasPort = options.port !== undefined || library?.port !== undefined;
+    return super.open(hasPort ? options : { ...options, port: DEFAULT_PORT });
   }
 
   protected override errorClassOf(e: unknown): SqlErrorClass | undefined {
@@ -53,14 +85,5 @@ export class CockroachDatabase extends PostgresDatabase {
         ? e.code
         : undefined;
     return (code === undefined ? undefined : CODES[code]) ?? super.errorClassOf(e);
-  }
-
-  /** The options with CockroachDB's port when neither `.sql(...)` nor `.pg(...)` gives one. */
-  private static _withPort(options: Readonly<PostgresSetupOptions>): PostgresSetupOptions {
-    const { sql } = options;
-    if (sql === undefined || sql.port !== undefined || options.pg?.port !== undefined) {
-      return options;
-    }
-    return { ...options, sql: { ...sql, port: DEFAULT_PORT } };
   }
 }

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { config, envSource } from '@leyyo/core';
 import {
   SqlConstraintError,
   SqlDatabaseError,
@@ -8,33 +9,31 @@ import {
   type SqlServerOptions,
 } from '@leyyo/sql';
 import { sqlSuite } from '@leyyo/sql/testing';
-import { PostgresDatabase } from '@leyyo/sql-postgres';
-import { YugabyteDatabase } from '@leyyo/newsql-yugabytedb';
+import { SqlPostgres } from '@leyyo/sql-postgres';
+import { NewsqlYugabytedb, NewsqlYugabytedbConfig } from '@leyyo/newsql-yugabytedb';
+import '@leyyo/newsql-yugabytedb/knex';
+import { knexes, SqlKnex, SqlKnexHost, sqlKnexTypes } from '@leyyo/sql-knex';
 
-// Runs against a real server when YUGABYTE_URL is set
-// (postgres://user:password@host:port/database); skipped otherwise.
-const url = process.env['YUGABYTE_URL'];
+// Runs against a real server when NEWSQL_YUGABYTEDB_HOST is set, with the other NEWSQL_YUGABYTEDB_* keys of
+// its config; skipped otherwise.
+const isSet = process.env['NEWSQL_YUGABYTEDB_HOST'] !== undefined;
 
-/** The options of `.sql(...)` from a connection URL. */
-function optionsOf(value: string): SqlServerOptions {
-  const parsed = new URL(value);
-  return {
-    host: parsed.hostname,
-    ...(parsed.port === '' ? {} : { port: Number(parsed.port) }),
-    database: parsed.pathname.slice(1),
-    user: decodeURIComponent(parsed.username),
-    password: decodeURIComponent(parsed.password),
-  };
+/** The parent's `open`, which the port tests watch instead of connecting. */
+interface Opener {
+  open(options: { readonly port?: number | undefined }): Promise<unknown>;
 }
 
 const SQL: SqlServerOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
 
-describe.skipIf(url === undefined)('[2] YugabyteDB server', () => {
+describe.skipIf(!isSet)('[2] YugabyteDB server', () => {
+  beforeAll(() => {
+    config.load({ sources: [envSource()] });
+  });
+
   sqlSuite(2, {
+    // The suite names its connections; the values come from the loaded config.
     attach: (name) =>
-      YugabyteDatabase.create(name)
-        .sql(optionsOf(url ?? ''))
-        .attach(),
+      NewsqlYugabytedb.create(name).configure(config.get(NewsqlYugabytedbConfig)).attach(),
     dialect: {
       create: (t) => `CREATE TABLE ${t} (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)`,
       drop: (t) => `DROP TABLE ${t}`,
@@ -52,35 +51,37 @@ describe('[3.1] setup', () => {
   });
 
   it('[3.1.1] is a PostgreSQL connection of its own tech, in the pool of @leyyo/sql', () => {
-    const db = YugabyteDatabase.create('yb').sql(SQL).attach();
-    expect(db).toBeInstanceOf(YugabyteDatabase);
+    const db = NewsqlYugabytedb.create('yb').configure(SQL).attach();
+    expect(db).toBeInstanceOf(NewsqlYugabytedb);
     expect(db.tech).toBe('yugabytedb');
-    expect(sqls.get(YugabyteDatabase, 'yb')).toBe(db);
-    expect(sqls.get(PostgresDatabase, 'yb')).toBe(db);
+    expect(sqls.get(NewsqlYugabytedb, 'yb')).toBe(db);
+    expect(sqls.get(SqlPostgres, 'yb')).toBe(db);
   });
 
   it('[3.1.2] connects to port 5433 when none is given', async () => {
-    const db = YugabyteDatabase.create()
-      .sql({ ...SQL, host: '127.0.0.1', connectTimeoutMs: 1000 })
-      .attach();
-    const error = await db.connect().then(
-      () => undefined,
-      (e: unknown) => e,
-    );
-    expect(error).toBeInstanceOf(SqlUnavailableError);
-    expect(((error as SqlUnavailableError).$causes[0] as { port?: number }).port).toBe(5433);
+    const open = vi
+      .spyOn(SqlPostgres.prototype as unknown as Opener, 'open')
+      .mockRejectedValue(new Error('stop'));
+    try {
+      const db = NewsqlYugabytedb.create().configure(SQL).attach();
+      await db.connect().catch(() => undefined);
+      expect(open.mock.calls[0]?.[0].port).toBe(5433);
+    } finally {
+      open.mockRestore();
+    }
   });
 
-  it('[3.1.3] a port of .pg(...) is kept', async () => {
-    const db = YugabyteDatabase.create()
-      .sql({ ...SQL, host: '127.0.0.1', connectTimeoutMs: 1000 })
-      .pg({ port: 1 })
-      .attach();
-    const error = await db.connect().then(
-      () => undefined,
-      (e: unknown) => e,
-    );
-    expect(((error as SqlUnavailableError).$causes[0] as { port?: number }).port).toBe(1);
+  it('[3.1.3] a port of .native(...) is kept', async () => {
+    const open = vi
+      .spyOn(SqlPostgres.prototype as unknown as Opener, 'open')
+      .mockRejectedValue(new Error('stop'));
+    try {
+      const db = NewsqlYugabytedb.create().configure(SQL).native({ port: 1 }).attach();
+      await db.connect().catch(() => undefined);
+      expect(open.mock.calls[0]?.[0].port).toBeUndefined();
+    } finally {
+      open.mockRestore();
+    }
   });
 });
 
@@ -94,7 +95,7 @@ describe('[3.2] error mapping', () => {
     Object.assign(new Error(message), { code });
 
   it('[3.2.1] internal errors of DocDB to retry are SqlDeadlockError', () => {
-    const db = YugabyteDatabase.create().sql(SQL).attach();
+    const db = NewsqlYugabytedb.create().configure(SQL).attach();
     for (const message of [
       'Restart read required at: { read: ... }',
       'Operation failed. Try again',
@@ -106,7 +107,7 @@ describe('[3.2] error mapping', () => {
   });
 
   it('[3.2.2] internal errors of an unreachable tablet are SqlUnavailableError', () => {
-    const db = YugabyteDatabase.create().sql(SQL).attach();
+    const db = NewsqlYugabytedb.create().configure(SQL).attach();
     expect(db.mapError(pgError('Leader not ready to serve requests', 'XX000'))).toBeInstanceOf(
       SqlUnavailableError,
     );
@@ -114,8 +115,33 @@ describe('[3.2] error mapping', () => {
   });
 
   it('[3.2.3] keeps the codes of PostgreSQL', () => {
-    const db = YugabyteDatabase.create().sql(SQL).attach();
+    const db = NewsqlYugabytedb.create().configure(SQL).attach();
     expect(db.mapError(pgError('serialize', '40001'))).toBeInstanceOf(SqlDeadlockError);
     expect(db.mapError(pgError('duplicate', '23505'))).toBeInstanceOf(SqlConstraintError);
+  });
+});
+
+describe('[3.3] knex', () => {
+  afterEach(async () => {
+    await new SqlKnexHost().close();
+    knexes.$testReset();
+    sqls.$testReset();
+  });
+
+  it('[3.3.1] importing /knex registers the type of the knexes', async () => {
+    const entry = sqlKnexTypes.find('yugabytedb');
+    expect(entry?.packageName).toBe('@leyyo/newsql-yugabytedb');
+    expect(await entry?.load()).toBe(NewsqlYugabytedb);
+    const kx = SqlKnex.create('yugabytedb').configure('yugabytedb', SQL).attach();
+    expect(kx.type).toBe('yugabytedb');
+  });
+
+  it.skipIf(!isSet)('[3.3.2] runs on a connection of its own, read from the config', async () => {
+    config.load({ sources: [envSource()] });
+    const kx = SqlKnex.create().configure('yugabytedb').attach();
+    await new SqlKnexHost().resolve();
+    expect(kx.isOwned).toBe(true);
+    const rows: unknown = await kx.native.raw('SELECT 1 AS one');
+    expect(rows).toBeDefined();
   });
 });

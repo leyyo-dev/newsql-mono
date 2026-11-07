@@ -37,26 +37,31 @@
 # @leyyo/newsql-spanner
 
 The Google Cloud Spanner driver of `@leyyo/sql`, on `@google-cloud/spanner` (re-exported as
-`spanner`, so applications never install it themselves). The GoogleSQL dialect.
+`spanner`, so applications never install it themselves). The GoogleSQL dialect. `NewsqlSpanner`
+extends `SqlBase` and implements `NewsqlBase` of `@leyyo/newsql`.
 
 ```ts
-import { SpannerDatabase } from '@leyyo/newsql-spanner';
+import { NEWSQL_SPANNER_CONFIG, NewsqlSpanner } from '@leyyo/newsql-spanner';
 
-const main = SpannerDatabase.create()
-  .sql({
-    projectId: 'my-project',
-    instance: 'main',
-    database: 'orders',
-    statementTimeoutMs: 10_000,
-  })
-  .spanner({ keyFilename }) // the client options of @google-cloud/spanner
+const main = NewsqlSpanner.create().configure(NEWSQL_SPANNER_CONFIG).attach(); // NEWSQL_SPANNER_*
+const orders = NewsqlSpanner.create('orders')
+  .configure({ projectId: 'my-project', instance: 'main', database: 'orders' })
+  .native({ keyFilename }) // the client options of @google-cloud/spanner
   .attach();
 
 await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name: 'Ada' });
 ```
 
-- `.sql(...)` takes the project, the instance and the database instead of a host and a user; the
-  credentials are the client's (Application Default Credentials, or `.spanner(...)`).
+| Key                                                 | Field                |
+| --------------------------------------------------- | -------------------- |
+| `NEWSQL_SPANNER_PROJECT_ID`, `GOOGLE_CLOUD_PROJECT` | `projectId`          |
+| `NEWSQL_SPANNER_INSTANCE`                           | `instance`           |
+| `NEWSQL_SPANNER_DATABASE`                           | `database`           |
+| `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`               | `statementTimeoutMs` |
+
+- The options name the project, the instance and the database instead of a host and a user; the
+  credentials are the client's (Application Default Credentials, or `.native(...)`).
+  `GOOGLE_CLOUD_PROJECT`, which the client reads too, is the alias of the project.
 - Parameters are named (`@id`, `@name`) and given as an object; an array is a `DeveloperError`.
   Integers are sent as `INT64`, other numbers as `FLOAT64`.
 - `execute` runs a query in a single-use read-only transaction, a DML statement (`INSERT`,
@@ -68,5 +73,5 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
   are `SqlConstraintError`, `ABORTED` is `SqlDeadlockError`, `INVALID_ARGUMENT` is
   `SqlQueryError`, `UNAVAILABLE` and `DEADLINE_EXCEEDED` are `SqlUnavailableError`, missing or
   refused credentials are `SqlAuthenticationError`.
-- With `SPANNER_EMULATOR_HOST` set the library itself connects to the emulator; the package reads
-  no environment variable.
+- With `SPANNER_EMULATOR_HOST` set the client library itself connects to the emulator.
+- Knex has no Spanner dialect, so there is no knex type for it.

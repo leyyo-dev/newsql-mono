@@ -1,5 +1,17 @@
-import { SqlDeadlockError, SqlUnavailableError, type SqlErrorClass } from '@leyyo/sql';
-import { MysqlDatabase, MysqlSetup, type MysqlSetupOptions } from '@leyyo/sql-mysql';
+import type { NewsqlBase } from '@leyyo/newsql';
+import {
+  SqlDeadlockError,
+  SqlUnavailableError,
+  type SqlErrorClass,
+  type SqlSettings,
+} from '@leyyo/sql';
+import { SqlMysql, SqlMysqlSetup } from '@leyyo/sql-mysql';
+import { NewsqlTidbConfig, type NewsqlTidbOptions } from './config.ts';
+
+/** The client of the Mysql driver's library, taken through that driver (its library is its peer). */
+type Pool = SqlMysql['native'];
+/** The options of `.native(...)`, as the Mysql driver takes them. */
+type PoolOptions = NonNullable<Parameters<SqlMysqlSetup['native']>[0]>;
 
 /** The port of TiDB's MySQL interface. */
 const DEFAULT_PORT = 4000;
@@ -22,34 +34,51 @@ const ERRNOS: Readonly<Record<number, SqlErrorClass>> = {
   9005: SqlUnavailableError,
 };
 
-/** The setup of `TidbDatabase`: `.sql(...)`, `.mysql(...)`, `.attach()`. */
-export class TidbSetup extends MysqlSetup {
+/** The setup of `NewsqlTidb`: `.configure(...)`, `.native(...)`, `.attach()`. */
+export class NewsqlTidbSetup extends SqlMysqlSetup {
   /**
    * Creates the connection and adds it to the pool; it opens at bootstrap.
    * @throws {DeveloperError} the checks of `SqlSetup.attach`.
    */
-  override attach(): TidbDatabase {
-    return super.attach() as TidbDatabase;
+  override attach(): NewsqlTidb {
+    return super.attach() as NewsqlTidb;
   }
 }
 
 /**
  * A TiDB database through its MySQL interface and a mysql2 pool:
- * `TidbDatabase.create('main').sql({ host, database, user, password }).attach()`. The port is
+ * `NewsqlTidb.create().configure(NEWSQL_TIDB_CONFIG).attach()`. The port is
  * 4000 when missing; parameters are `?` (an array) or `:name` (an object). A transaction TiDB
  * asks to retry (a write conflict) is `SqlDeadlockError`.
  */
-export class TidbDatabase extends MysqlDatabase {
+export class NewsqlTidb extends SqlMysql implements NewsqlBase<Pool, NewsqlTidbOptions> {
   /** The driver. */
   override readonly tech: string = 'tidb';
+  /** The port of TiDB when the options give none. */
+  readonly defaultPort: number = DEFAULT_PORT;
 
   /** The setup of a TiDB database. */
-  static override create(name?: string): TidbSetup {
-    return new TidbSetup(name, (o, n) => new TidbDatabase(n, o));
+  static override create(name?: string): NewsqlTidbSetup {
+    return new NewsqlTidbSetup(
+      name,
+      (settings, n, library) => new NewsqlTidb(n, settings, library),
+      NewsqlTidbConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<MysqlSetupOptions>) {
-    super(name, TidbDatabase._withPort(options));
+  protected constructor(
+    name: string,
+    settings: SqlSettings<NewsqlTidbOptions, NewsqlTidbOptions>,
+    library: PoolOptions | undefined,
+  ) {
+    super(name, settings, library);
+  }
+
+  /** Opens with the default port when neither the options nor `.native(...)` give one. */
+  protected override open(options: NewsqlTidbOptions): Promise<Pool> {
+    const library = this.$leyyo.library as PoolOptions | undefined;
+    const hasPort = options.port !== undefined || library?.port !== undefined;
+    return super.open(hasPort ? options : { ...options, port: DEFAULT_PORT });
   }
 
   protected override errorClassOf(e: unknown): SqlErrorClass | undefined {
@@ -58,14 +87,5 @@ export class TidbDatabase extends MysqlDatabase {
         ? e.errno
         : undefined;
     return (errno === undefined ? undefined : ERRNOS[errno]) ?? super.errorClassOf(e);
-  }
-
-  /** The options with TiDB's port when neither `.sql(...)` nor `.mysql(...)` gives one. */
-  private static _withPort(options: Readonly<MysqlSetupOptions>): MysqlSetupOptions {
-    const { sql } = options;
-    if (sql === undefined || sql.port !== undefined || options.mysql?.port !== undefined) {
-      return options;
-    }
-    return { ...options, sql: { ...sql, port: DEFAULT_PORT } };
   }
 }

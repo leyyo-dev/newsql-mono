@@ -37,26 +37,37 @@
 
 # @leyyo/newsql-yugabytedb
 
-The YugabyteDB driver of `@leyyo/sql`, on its PostgreSQL interface (YSQL). It speaks the PostgreSQL
-protocol through the `pg` of `@leyyo/sql-postgres` (a peer dependency, so the process keeps one
-`pg`) and is a `PostgresDatabase` of its own `tech`, `yugabytedb`.
+The YugabyteDB driver of `@leyyo/sql`. It speaks the PostgreSQL protocol through the `pg` of
+`@leyyo/sql-postgres` (a peer dependency, so the process keeps one `pg`) and is a `SqlPostgres` of
+its own `tech`, `yugabytedb`, implementing `NewsqlBase` of `@leyyo/newsql`.
 
 ```ts
-import { YugabyteDatabase } from '@leyyo/newsql-yugabytedb';
+import { NEWSQL_YUGABYTEDB_CONFIG, NewsqlYugabytedb } from '@leyyo/newsql-yugabytedb';
 
-const main = YugabyteDatabase.create()
-  .sql({ host, database: 'yugabyte', user, password, pool: { max: 20 } })
-  .pg({ application_name: 'orders' }) // pg's own pool options
+const main = NewsqlYugabytedb.create().configure(NEWSQL_YUGABYTEDB_CONFIG).attach(); // NEWSQL_YUGABYTEDB_*
+const reports = NewsqlYugabytedb.create('reports')
+  .configure({ host, database, user, password, pool: { max: 20 } }) // options, no env
+  .native({ application_name: 'orders' }) // pg's own options
   .attach();
-
-await main.execute('UPDATE users SET name = $2 WHERE id = $1', [7, 'Ada']);
 ```
 
-- The port is 5433 when neither `.sql(...)` nor `.pg(...)` gives one.
-- Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`.
+| Key                                                                | Field                         |
+| ------------------------------------------------------------------ | ----------------------------- |
+| `NEWSQL_YUGABYTEDB_HOST`, `_PORT`, `_DATABASE`, `_USER`            | `host`, `port`, ...           |
+| `NEWSQL_YUGABYTEDB_PASSWORD`                                       | `password` (secret, optional) |
+| `NEWSQL_YUGABYTEDB_POOL_MIN`, `_POOL_MAX`, `_POOL_IDLE_TIMEOUT_MS` | `pool`                        |
+| `NEWSQL_YUGABYTEDB_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`    | the timeouts                  |
+| `NEWSQL_YUGABYTEDB_SSL`                                            | `ssl`                         |
+
+- The config is its own: it has no aliases and never falls back to `SQL_POSTGRES_*`, which
+  name another server. A connection named `reports` reads `NEWSQL_YUGABYTEDB_REPORTS_*`.
+- The port is 5433 when neither the options nor `.native(...)` give one.
 - The connection is in the pool of `@leyyo/sql`: `sqls.get('main')`, `@InjectSql('main')`,
-  `@InjectSql(YugabyteDatabase, 'main')`; `sqls.get(PostgresDatabase, 'main')` finds it too.
+  `@InjectSql(NewsqlYugabytedb, 'main')`; `sqls.get(SqlPostgres, 'main')` finds it too.
 - A transaction YugabyteDB asks to retry is `SqlDeadlockError`: `40001`, and the DocDB errors some
   versions report as `XX000` ("Restart read required", "Try again", a conflict with another
   transaction). A tablet without a leader is `SqlUnavailableError`.
-- One host per connection; YugabyteDB's smart driver (load balancing over the nodes) is not used.
+- Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`. One host per connection;
+  YugabyteDB's smart driver (load balancing over the nodes) is not used.
+- **Knex.** `import '@leyyo/newsql-yugabytedb/knex'` registers the `yugabytedb` type of `@leyyo/sql-knex`:
+  `SqlKnex.create().configure('yugabytedb').attach()`.

@@ -28,14 +28,19 @@ The code rules of leyyo/common-mono's `CONTRIBUTING.md` apply here as they are: 
 every export, `.ts` extensions in relative imports, `import type`, full strictness, no `any`,
 standard TC39 decorators, `@leyyo/core` imported first.
 
-- SQL databases are not providers (`prv.6.1`). A driver extends `SqlDatabase` (or a driver class
-  of sql-mono), its setup `SqlSetup` (or that driver's setup); `.attach()` adds the connection to
-  the pool of `@leyyo/sql`.
-- A driver has a `tech` of its own (`cockroachdb`, `yugabytedb`, `tidb`, `spanner`), also when it
-  extends another driver's class.
+- SQL databases are not providers (`prv.6.1`); the drivers follow the leyyo `dsr` rule. The base
+  package `@leyyo/newsql` (in `workspaces/base`) has `NewsqlBase<N, O, C>`, the interface every
+  driver class implements, and `NewsqlServerConfig`, the fields of a server's config.
+- A driver `Newsql{Driver}` (`NewsqlCockroachdb`, ...) has its setup `Newsql{Driver}Setup`, its
+  options type, its on-demand config class `Newsql{Driver}Config` (`NEWSQL_{DRIVER}_*`) and its FQN
+  `NEWSQL_{DRIVER}_CONFIG`. One that speaks another database's protocol extends that driver of
+  sql-mono (`SqlPostgres`, `SqlMysql`) and keeps a `tech` of its own; its config is its own, with
+  no aliases and no fallback to `SQL_*`, which name another server (`dsr.5.7`).
 - A driver maps the errors of its database to the error classes of `@leyyo/sql` in
   `errorClassOf`; one that extends another driver adds its database's own codes and leaves the
   rest to the parent. A transaction the database asks to retry is `SqlDeadlockError`.
+- The drivers on the pg or mysql2 pool register their knex type in `src/knex.ts`, the `./knex`
+  export (`import '@leyyo/newsql-cockroachdb/knex'`); `@leyyo/sql-knex` is an optional peer.
 - Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
   `index.ts`.
 
@@ -43,24 +48,19 @@ standard TC39 decorators, `@leyyo/core` imported first.
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids.
 - Test runs are quiet: console output shows only for failing tests.
-- Every driver runs the shared suite of `@leyyo/sql/testing` (`sqlSuite`) when its address is set
-  and skips it otherwise; the memory implementation of SQL (`prv.6.8`) is SQLite in memory, in
-  `@leyyo/sql-sqlite`.
-  | Variable                | Value                                                              |
-  | ----------------------- | ------------------------------------------------------------------ |
-  | `COCKROACH_URL`         | `postgres://user:password@host:26257/database`                     |
-  | `YUGABYTE_URL`          | `postgres://user:password@host:5433/database`                      |
-  | `TIDB_URL`              | `mysql://user:password@host:4000/database`                         |
-  | `SPANNER_EMULATOR_HOST` | `host:port` of the emulator; the suite creates `leyyo/suite/suite` |
-- A local run, in throwaway containers:
-  `docker run -d --rm -p 36257:26257 cockroachdb/cockroach:latest start-single-node --insecure --store=type=mem,size=1GiB`,
-  `docker run -d --rm -p 35433:5433 yugabytedb/yugabyte:latest bin/yugabyted start --background=false`,
-  `docker run -d --rm -p 34000:4000 pingcap/tidb:latest` and
-  `docker run -d --rm -p 39010:9010 gcr.io/cloud-spanner-emulator/emulator:latest`, then
-  `COCKROACH_URL=postgres://root:@localhost:36257/defaultdb YUGABYTE_URL=postgres://yugabyte:yugabyte@localhost:35433/yugabyte TIDB_URL=mysql://root:@localhost:34000/test SPANNER_EMULATOR_HOST=localhost:39010 npm test`.
-- CockroachDB keeps its store in memory in the container: on a slow Docker disk it stops with a
-  "disk stall". The Spanner emulator answers a failing statement after seconds, so its suite runs
-  with long timeouts.
+- Every driver runs the shared suite of `@leyyo/sql/testing` (`sqlSuite`) through its own config
+  when its host is set, and skips it otherwise; the memory implementation of SQL (`prv.6.8`) is
+  SQLite in memory, in `@leyyo/sql-sqlite`.
+  | Variable                                                 | Local value                                             |
+  | -------------------------------------------------------- | ------------------------------------------------------- |
+  | `NEWSQL_COCKROACHDB_HOST`, `_PORT`, `_DATABASE`, `_USER` | `127.0.0.1`, `26257`, `defaultdb`, `root`               |
+  | `NEWSQL_YUGABYTEDB_HOST`, `_PORT`, `_DATABASE`, `_USER`  | `127.0.0.1`, `5433`, `yugabyte`, `yugabyte`             |
+  | `NEWSQL_TIDB_HOST`, `_PORT`, `_DATABASE`, `_USER`        | `127.0.0.1`, `4000`, `test`, `root`                     |
+  | `SPANNER_EMULATOR_HOST`                                  | `127.0.0.1:9011`; the suite creates `leyyo/suite/suite` |
+- A local run, on the containers of `~/projects/manage/docker/README.md`, whose Env blocks give
+  the variables: `my-cockroach`, `my-yugabyte`, `my-tidb` and `my-spanner-emulator`.
+- CockroachDB on a slow Docker disk may stop with a "disk stall". The Spanner emulator answers a
+  failing statement after seconds, so its suite runs with long timeouts.
 
 ## Before committing
 

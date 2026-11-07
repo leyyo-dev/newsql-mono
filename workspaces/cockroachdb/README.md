@@ -36,25 +36,36 @@
 # @leyyo/newsql-cockroachdb
 
 The CockroachDB driver of `@leyyo/sql`. It speaks the PostgreSQL protocol through the `pg` of
-`@leyyo/sql-postgres` (a peer dependency, so the process keeps one `pg`) and is a
-`PostgresDatabase` of its own `tech`, `cockroachdb`.
+`@leyyo/sql-postgres` (a peer dependency, so the process keeps one `pg`) and is a `SqlPostgres` of
+its own `tech`, `cockroachdb`, implementing `NewsqlBase` of `@leyyo/newsql`.
 
 ```ts
-import { CockroachDatabase } from '@leyyo/newsql-cockroachdb';
+import { NEWSQL_COCKROACHDB_CONFIG, NewsqlCockroachdb } from '@leyyo/newsql-cockroachdb';
 
-const main = CockroachDatabase.create()
-  .sql({ host, database: 'defaultdb', user, password, ssl: true, pool: { max: 20 } })
-  .pg({ ssl: { ca }, options: '--cluster=my-cluster-123' }) // pg's own pool options
+const main = NewsqlCockroachdb.create().configure(NEWSQL_COCKROACHDB_CONFIG).attach(); // NEWSQL_COCKROACHDB_*
+const reports = NewsqlCockroachdb.create('reports')
+  .configure({ host, database, user, password, pool: { max: 20 } }) // options, no env
+  .native({ options: '--cluster=my-cluster-123' }) // pg's own options
   .attach();
-
-await main.execute('UPSERT INTO users (id, name) VALUES ($1, $2)', [7, 'Ada']);
 ```
 
-- The port is 26257 when neither `.sql(...)` nor `.pg(...)` gives one.
-- Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`.
+| Key                                                                 | Field                         |
+| ------------------------------------------------------------------- | ----------------------------- |
+| `NEWSQL_COCKROACHDB_HOST`, `_PORT`, `_DATABASE`, `_USER`            | `host`, `port`, ...           |
+| `NEWSQL_COCKROACHDB_PASSWORD`                                       | `password` (secret, optional) |
+| `NEWSQL_COCKROACHDB_POOL_MIN`, `_POOL_MAX`, `_POOL_IDLE_TIMEOUT_MS` | `pool`                        |
+| `NEWSQL_COCKROACHDB_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`    | the timeouts                  |
+| `NEWSQL_COCKROACHDB_SSL`                                            | `ssl`                         |
+
+- The config is its own: it has no aliases and never falls back to `SQL_POSTGRES_*`, which
+  name another server. A connection named `reports` reads `NEWSQL_COCKROACHDB_REPORTS_*`.
+- The port is 26257 when neither the options nor `.native(...)` give one.
 - The connection is in the pool of `@leyyo/sql`: `sqls.get('main')`, `@InjectSql('main')`,
-  `@InjectSql(CockroachDatabase, 'main')`; `sqls.get(PostgresDatabase, 'main')` finds it too.
+  `@InjectSql(NewsqlCockroachdb, 'main')`; `sqls.get(SqlPostgres, 'main')` finds it too.
 - A transaction CockroachDB asks to retry (`40001`, "restart transaction") is `SqlDeadlockError`;
   a statement whose result is unknown because the connection broke (`40003`) is
   `SqlUnavailableError`. The other codes are mapped as in `@leyyo/sql-postgres`.
-- Transactions, with their retry loop, go through `native` until `@leyyo/sql` has them.
+- Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`. Transactions, with their
+  retry loop, go through `native` until `@leyyo/sql` has them.
+- **Knex.** `import '@leyyo/newsql-cockroachdb/knex'` registers the `cockroachdb` type of `@leyyo/sql-knex`:
+  `SqlKnex.create().configure('cockroachdb').attach()`.

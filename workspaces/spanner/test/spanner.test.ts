@@ -10,7 +10,7 @@ import {
   sqls,
 } from '@leyyo/sql';
 import { sqlSuite } from '@leyyo/sql/testing';
-import { spanner, SpannerDatabase } from '@leyyo/newsql-spanner';
+import { NewsqlSpanner, spanner } from '@leyyo/newsql-spanner';
 
 // Runs against the emulator when SPANNER_EMULATOR_HOST is set (host:port, read by the library
 // itself); the suite creates the instance and the database it needs. Skipped otherwise.
@@ -55,8 +55,8 @@ describe.skipIf(emulator === undefined)('[2] Spanner emulator', () => {
 
   sqlSuite(2, {
     attach: (name) =>
-      SpannerDatabase.create(name)
-        .sql({ projectId: PROJECT, instance: INSTANCE, database: DATABASE })
+      NewsqlSpanner.create(name)
+        .configure({ projectId: PROJECT, instance: INSTANCE, database: DATABASE })
         .attach(),
     dialect: {
       create: (t) =>
@@ -76,13 +76,13 @@ describe('[3.1] setup', () => {
   });
 
   it('[3.1.1] is a connection of @leyyo/sql', () => {
-    const db = SpannerDatabase.create('sp').sql({ instance: 'i', database: 'd' }).attach();
+    const db = NewsqlSpanner.create('sp').configure({ instance: 'i', database: 'd' }).attach();
     expect(db.tech).toBe('spanner');
-    expect(sqls.get(SpannerDatabase, 'sp')).toBe(db);
+    expect(sqls.get(NewsqlSpanner, 'sp')).toBe(db);
   });
 
   it('[3.1.2] refuses positional parameters', async () => {
-    const db = SpannerDatabase.create().sql({ instance: 'i', database: 'd' }).attach();
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const run = (
       db as unknown as {
         run: (native: unknown, sql: string, params: unknown) => Promise<unknown>;
@@ -102,7 +102,7 @@ describe('[3.2] error mapping', () => {
     Object.assign(new Error(message), { code });
 
   it('[3.2.1] maps gRPC status codes', () => {
-    const db = SpannerDatabase.create().sql({ instance: 'i', database: 'd' }).attach();
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const cases: [number, unknown][] = [
       [6, SqlConstraintError],
       [10, SqlDeadlockError],
@@ -119,7 +119,7 @@ describe('[3.2] error mapping', () => {
   });
 
   it('[3.2.2] a failed precondition is a constraint only when the message names one', () => {
-    const db = SpannerDatabase.create().sql({ instance: 'i', database: 'd' }).attach();
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const fk = db.mapError(grpcError(9, 'Foreign key constraint `fk_order` is violated'));
     expect(fk).toBeInstanceOf(SqlConstraintError);
     expect(fk.params).toMatchObject({ constraint: 'fk_order' });
@@ -134,7 +134,7 @@ describe('[3.2] error mapping', () => {
   });
 
   it('[3.2.3] missing credentials are SqlAuthenticationError', () => {
-    const db = SpannerDatabase.create().sql({ instance: 'i', database: 'd' }).attach();
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     expect(db.mapError(new Error('Could not load the default credentials.'))).toBeInstanceOf(
       SqlAuthenticationError,
     );

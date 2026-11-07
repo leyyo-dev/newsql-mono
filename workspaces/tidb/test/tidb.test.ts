@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { config, envSource } from '@leyyo/core';
 import {
   SqlConstraintError,
   SqlDeadlockError,
@@ -7,33 +8,30 @@ import {
   type SqlServerOptions,
 } from '@leyyo/sql';
 import { sqlSuite } from '@leyyo/sql/testing';
-import { MysqlDatabase } from '@leyyo/sql-mysql';
-import { TidbDatabase } from '@leyyo/newsql-tidb';
+import { SqlMysql } from '@leyyo/sql-mysql';
+import { NewsqlTidb, NewsqlTidbConfig } from '@leyyo/newsql-tidb';
+import '@leyyo/newsql-tidb/knex';
+import { knexes, SqlKnex, SqlKnexHost, sqlKnexTypes } from '@leyyo/sql-knex';
 
-// Runs against a real server when TIDB_URL is set (mysql://user:password@host:port/database);
-// skipped otherwise.
-const url = process.env['TIDB_URL'];
+// Runs against a real server when NEWSQL_TIDB_HOST is set, with the other NEWSQL_TIDB_* keys of its
+// config; skipped otherwise.
+const isSet = process.env['NEWSQL_TIDB_HOST'] !== undefined;
 
-/** The options of `.sql(...)` from a connection URL. */
-function optionsOf(value: string): SqlServerOptions {
-  const parsed = new URL(value);
-  return {
-    host: parsed.hostname,
-    ...(parsed.port === '' ? {} : { port: Number(parsed.port) }),
-    database: parsed.pathname.slice(1),
-    user: decodeURIComponent(parsed.username),
-    password: decodeURIComponent(parsed.password),
-  };
+/** The parent's `open`, which the port tests watch instead of connecting. */
+interface Opener {
+  open(options: { readonly port?: number | undefined }): Promise<unknown>;
 }
 
 const SQL: SqlServerOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
 
-describe.skipIf(url === undefined)('[2] TiDB server', () => {
+describe.skipIf(!isSet)('[2] TiDB server', () => {
+  beforeAll(() => {
+    config.load({ sources: [envSource()] });
+  });
+
   sqlSuite(2, {
-    attach: (name) =>
-      TidbDatabase.create(name)
-        .sql(optionsOf(url ?? ''))
-        .attach(),
+    // The suite names its connections; the values come from the loaded config.
+    attach: (name) => NewsqlTidb.create(name).configure(config.get(NewsqlTidbConfig)).attach(),
     dialect: {
       create: (t) =>
         `CREATE TABLE ${t} (id INT PRIMARY KEY, name VARCHAR(100) NOT NULL, UNIQUE KEY uq_name (name))`,
@@ -52,23 +50,24 @@ describe('[3.1] setup', () => {
   });
 
   it('[3.1.1] is a MySQL connection of its own tech, in the pool of @leyyo/sql', () => {
-    const db = TidbDatabase.create('ti').sql(SQL).attach();
-    expect(db).toBeInstanceOf(TidbDatabase);
+    const db = NewsqlTidb.create('ti').configure(SQL).attach();
+    expect(db).toBeInstanceOf(NewsqlTidb);
     expect(db.tech).toBe('tidb');
-    expect(sqls.get(TidbDatabase, 'ti')).toBe(db);
-    expect(sqls.get(MysqlDatabase, 'ti')).toBe(db);
+    expect(sqls.get(NewsqlTidb, 'ti')).toBe(db);
+    expect(sqls.get(SqlMysql, 'ti')).toBe(db);
   });
 
   it('[3.1.2] connects to port 4000 when none is given', async () => {
-    const db = TidbDatabase.create()
-      .sql({ ...SQL, host: '127.0.0.1', connectTimeoutMs: 1000 })
-      .attach();
-    const error = await db.connect().then(
-      () => undefined,
-      (e: unknown) => e,
-    );
-    expect(error).toBeInstanceOf(SqlUnavailableError);
-    expect(((error as SqlUnavailableError).$causes[0] as { port?: number }).port).toBe(4000);
+    const open = vi
+      .spyOn(SqlMysql.prototype as unknown as Opener, 'open')
+      .mockRejectedValue(new Error('stop'));
+    try {
+      const db = NewsqlTidb.create().configure(SQL).attach();
+      await db.connect().catch(() => undefined);
+      expect(open.mock.calls[0]?.[0].port).toBe(4000);
+    } finally {
+      open.mockRestore();
+    }
   });
 });
 
@@ -82,7 +81,7 @@ describe('[3.2] error mapping', () => {
     Object.assign(new Error('tidb failed'), { errno, code: 'ER_UNKNOWN' });
 
   it('[3.2.1] maps the error numbers of TiDB and keeps those of MySQL', () => {
-    const db = TidbDatabase.create().sql(SQL).attach();
+    const db = NewsqlTidb.create().configure(SQL).attach();
     const cases: [number, unknown][] = [
       [9007, SqlDeadlockError],
       [8022, SqlDeadlockError],
@@ -95,5 +94,30 @@ describe('[3.2] error mapping', () => {
     for (const [errno, cls] of cases) {
       expect(db.mapError(mysqlError(errno)), String(errno)).toBeInstanceOf(cls);
     }
+  });
+});
+
+describe('[3.3] knex', () => {
+  afterEach(async () => {
+    await new SqlKnexHost().close();
+    knexes.$testReset();
+    sqls.$testReset();
+  });
+
+  it('[3.3.1] importing /knex registers the type of the knexes', async () => {
+    const entry = sqlKnexTypes.find('tidb');
+    expect(entry?.packageName).toBe('@leyyo/newsql-tidb');
+    expect(await entry?.load()).toBe(NewsqlTidb);
+    const kx = SqlKnex.create('tidb').configure('tidb', SQL).attach();
+    expect(kx.type).toBe('tidb');
+  });
+
+  it.skipIf(!isSet)('[3.3.2] runs on a connection of its own, read from the config', async () => {
+    config.load({ sources: [envSource()] });
+    const kx = SqlKnex.create().configure('tidb').attach();
+    await new SqlKnexHost().resolve();
+    expect(kx.isOwned).toBe(true);
+    const rows: unknown = await kx.native.raw('SELECT 1 AS one');
+    expect(rows).toBeDefined();
   });
 });

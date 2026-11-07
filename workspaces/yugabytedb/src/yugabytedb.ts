@@ -1,5 +1,17 @@
-import { SqlDeadlockError, SqlUnavailableError, type SqlErrorClass } from '@leyyo/sql';
-import { PostgresDatabase, PostgresSetup, type PostgresSetupOptions } from '@leyyo/sql-postgres';
+import type { NewsqlBase } from '@leyyo/newsql';
+import {
+  SqlDeadlockError,
+  SqlUnavailableError,
+  type SqlErrorClass,
+  type SqlSettings,
+} from '@leyyo/sql';
+import { SqlPostgres, SqlPostgresSetup } from '@leyyo/sql-postgres';
+import { NewsqlYugabytedbConfig, type NewsqlYugabytedbOptions } from './config.ts';
+
+/** The client of the Postgres driver's library, taken through that driver (its library is its peer). */
+type Pool = SqlPostgres['native'];
+/** The options of `.native(...)`, as the Postgres driver takes them. */
+type PoolConfig = NonNullable<Parameters<SqlPostgresSetup['native']>[0]>;
 
 /** The port of YugabyteDB's YSQL interface. */
 const DEFAULT_PORT = 5433;
@@ -23,34 +35,54 @@ const UNAVAILABLE_MESSAGES = [
   /network error/i,
 ];
 
-/** The setup of `YugabyteDatabase`: `.sql(...)`, `.pg(...)`, `.attach()`. */
-export class YugabyteSetup extends PostgresSetup {
+/** The setup of `NewsqlYugabytedb`: `.configure(...)`, `.native(...)`, `.attach()`. */
+export class NewsqlYugabytedbSetup extends SqlPostgresSetup {
   /**
    * Creates the connection and adds it to the pool; it opens at bootstrap.
    * @throws {DeveloperError} the checks of `SqlSetup.attach`.
    */
-  override attach(): YugabyteDatabase {
-    return super.attach() as YugabyteDatabase;
+  override attach(): NewsqlYugabytedb {
+    return super.attach() as NewsqlYugabytedb;
   }
 }
 
 /**
  * A YugabyteDB database through its PostgreSQL interface (YSQL) and a pg pool:
- * `YugabyteDatabase.create('main').sql({ host, database, user, password }).attach()`. The port is
+ * `NewsqlYugabytedb.create().configure(NEWSQL_YUGABYTEDB_CONFIG).attach()`. The port is
  * 5433 when missing; parameters are positional, `$1`, `$2`, ... (an array). A transaction
  * YugabyteDB asks to retry is `SqlDeadlockError`.
  */
-export class YugabyteDatabase extends PostgresDatabase {
+export class NewsqlYugabytedb
+  extends SqlPostgres
+  implements NewsqlBase<Pool, NewsqlYugabytedbOptions>
+{
   /** The driver. */
   override readonly tech: string = 'yugabytedb';
+  /** The port of YugabyteDB when the options give none. */
+  readonly defaultPort: number = DEFAULT_PORT;
 
   /** The setup of a YugabyteDB database. */
-  static override create(name?: string): YugabyteSetup {
-    return new YugabyteSetup(name, (o, n) => new YugabyteDatabase(n, o));
+  static override create(name?: string): NewsqlYugabytedbSetup {
+    return new NewsqlYugabytedbSetup(
+      name,
+      (settings, n, library) => new NewsqlYugabytedb(n, settings, library),
+      NewsqlYugabytedbConfig,
+    );
   }
 
-  protected constructor(name: string | undefined, options: Readonly<PostgresSetupOptions>) {
-    super(name, YugabyteDatabase._withPort(options));
+  protected constructor(
+    name: string,
+    settings: SqlSettings<NewsqlYugabytedbOptions, NewsqlYugabytedbOptions>,
+    library: PoolConfig | undefined,
+  ) {
+    super(name, settings, library);
+  }
+
+  /** Opens with the default port when neither the options nor `.native(...)` give one. */
+  protected override open(options: NewsqlYugabytedbOptions): Promise<Pool> {
+    const library = this.$leyyo.library as PoolConfig | undefined;
+    const hasPort = options.port !== undefined || library?.port !== undefined;
+    return super.open(hasPort ? options : { ...options, port: DEFAULT_PORT });
   }
 
   protected override errorClassOf(e: unknown): SqlErrorClass | undefined {
@@ -64,14 +96,5 @@ export class YugabyteDatabase extends PostgresDatabase {
       }
     }
     return super.errorClassOf(e);
-  }
-
-  /** The options with YugabyteDB's port when neither `.sql(...)` nor `.pg(...)` gives one. */
-  private static _withPort(options: Readonly<PostgresSetupOptions>): PostgresSetupOptions {
-    const { sql } = options;
-    if (sql === undefined || sql.port !== undefined || options.pg?.port !== undefined) {
-      return options;
-    }
-    return { ...options, sql: { ...sql, port: DEFAULT_PORT } };
   }
 }

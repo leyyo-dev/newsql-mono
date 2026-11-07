@@ -36,24 +36,35 @@
 # @leyyo/newsql-tidb
 
 The TiDB driver of `@leyyo/sql`. It speaks the MySQL protocol through the `mysql2` of
-`@leyyo/sql-mysql` (a peer dependency, so the process keeps one `mysql2`) and is a `MysqlDatabase`
-of its own `tech`, `tidb`.
+`@leyyo/sql-mysql` (a peer dependency, so the process keeps one `mysql2`) and is a `SqlMysql` of
+its own `tech`, `tidb`, implementing `NewsqlBase` of `@leyyo/newsql`.
 
 ```ts
-import { TidbDatabase } from '@leyyo/newsql-tidb';
+import { NEWSQL_TIDB_CONFIG, NewsqlTidb } from '@leyyo/newsql-tidb';
 
-const main = TidbDatabase.create()
-  .sql({ host, database: 'test', user, password, ssl: true, pool: { max: 20 } })
-  .mysql({ ssl: { minVersion: 'TLSv1.2' } }) // mysql2's own pool options
+const main = NewsqlTidb.create().configure(NEWSQL_TIDB_CONFIG).attach(); // NEWSQL_TIDB_*
+const reports = NewsqlTidb.create('reports')
+  .configure({ host, database, user, password, pool: { max: 20 } }) // options, no env
+  .native({ ssl: { minVersion: 'TLSv1.2' } }) // mysql2's own options
   .attach();
-
-await main.execute('UPDATE users SET name = :name WHERE id = :id', { id: 7, name: 'Ada' });
 ```
 
-- The port is 4000 when neither `.sql(...)` nor `.mysql(...)` gives one.
-- Parameters are `?` (an array) or `:name` (an object); `native` is mysql2's `Pool`.
+| Key                                                          | Field                         |
+| ------------------------------------------------------------ | ----------------------------- |
+| `NEWSQL_TIDB_HOST`, `_PORT`, `_DATABASE`, `_USER`            | `host`, `port`, ...           |
+| `NEWSQL_TIDB_PASSWORD`                                       | `password` (secret, optional) |
+| `NEWSQL_TIDB_POOL_MIN`, `_POOL_MAX`, `_POOL_IDLE_TIMEOUT_MS` | `pool`                        |
+| `NEWSQL_TIDB_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`    | the timeouts                  |
+| `NEWSQL_TIDB_SSL`                                            | `ssl`                         |
+
+- The config is its own: it has no aliases and never falls back to `SQL_MYSQL_*`, which
+  name another server. A connection named `reports` reads `NEWSQL_TIDB_REPORTS_*`.
+- The port is 4000 when neither the options nor `.native(...)` give one.
 - The connection is in the pool of `@leyyo/sql`: `sqls.get('main')`, `@InjectSql('main')`,
-  `@InjectSql(TidbDatabase, 'main')`; `sqls.get(MysqlDatabase, 'main')` finds it too.
+  `@InjectSql(NewsqlTidb, 'main')`; `sqls.get(SqlMysql, 'main')` finds it too.
 - A transaction TiDB asks to retry is `SqlDeadlockError`: a write conflict (9007), a retryable
   transaction error (8022, 8002) or a changed schema (8027, 8028). PD or TiKV that cannot answer
   (9001-9005) is `SqlUnavailableError`. The other numbers are mapped as in `@leyyo/sql-mysql`.
+- Parameters are `?` (an array) or `:name` (an object); `native` is mysql2's `Pool`.
+- **Knex.** `import '@leyyo/newsql-tidb/knex'` registers the `tidb` type of `@leyyo/sql-knex`:
+  `SqlKnex.create().configure('tidb').attach()`.
