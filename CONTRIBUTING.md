@@ -41,6 +41,9 @@ standard TC39 decorators, `@leyyo/core` imported first.
   rest to the parent. A transaction the database asks to retry is `SqlDeadlockError`.
 - The drivers on the pg or mysql2 pool register their knex type in `src/knex.ts`, the `./knex`
   export (`import '@leyyo/newsql-cockroachdb/knex'`); `@leyyo/sql-knex` is an optional peer.
+- Hooks come from `SqlBase` of `@leyyo/sql` (`sqls.hook(...)`, `docs/hooks.md` of
+  leyyo/common-mono): a driver adds no code for them; secrets are the `@Secret()` fields of its
+  config, which `NewsqlServerConfig` marks.
 - Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
   `index.ts`.
 

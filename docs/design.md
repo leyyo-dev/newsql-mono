@@ -18,6 +18,9 @@ A NewSQL database is a SQL database. Its connections belong in the pool of `@ley
 - the shared suite `sqlSuite` of `@leyyo/sql/testing` checks every driver;
 - what builds on SQL connections (`@leyyo/sql-knex`, `@leyyo/scheduler-sql`, the SQL drivers of
   other monorepos) works on them without knowing them.
+- the hooks of `sqls.hook(...)` (`docs/hooks.md` of leyyo/common-mono) hear them open and close
+  like every SQL connection: area `sql`, their own `tech` (`cockroachdb`), the password of their
+  config (`NewsqlServerConfig`, `@Secret()`) as a digest. No `newsqls.hook(...)`, no `NewsqlHook`.
 
 So there is no `newsqls` pool. Since 2026-11-08 (the leyyo `dsr` rule)
 there is a base package, `@leyyo/newsql` in `workspaces/base`, with what the drivers share:

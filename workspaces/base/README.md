@@ -38,6 +38,14 @@ connections of `@leyyo/sql` (`sqls`, `@InjectSql`).
   under its own `@Config`. It has no aliases: the variables of the protocol's library (`PGHOST`,
   ...) name another server.
 
+## Hooks
+
+The NewSQL connections are SQL connections, so the hooks attached with `sqls.hook(...)` of
+`@leyyo/sql` hear them open and close (`sql.opened`, `sql.closed`), with their own `tech`
+(`cockroachdb`, `yugabytedb`, `tidb`, `spanner`). The password of a config extending
+`NewsqlServerConfig` is a secret: it goes out as a digest, never in clear. The contract is in
+`docs/hooks.md` of leyyo/common-mono.
+
 <!-- lists:start -->
 
 ## Environment variables
