@@ -6,7 +6,10 @@ import {
   type SqlSettings,
 } from '@leyyo/sql';
 import { SqlPostgres, SqlPostgresSetup } from '@leyyo/sql-postgres';
-import { NewsqlYugabytedbConfig, type NewsqlYugabytedbOptions } from './config.ts';
+import {
+  NewsqlYugabytedbConfig,
+  type NewsqlYugabytedbOptions,
+} from './config/yugabytedb.config.ts';
 
 /** The client of the Postgres driver's library, taken through that driver (its library is its peer). */
 type Pool = SqlPostgres['native'];

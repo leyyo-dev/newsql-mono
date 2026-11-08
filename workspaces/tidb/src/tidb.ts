@@ -6,7 +6,7 @@ import {
   type SqlSettings,
 } from '@leyyo/sql';
 import { SqlMysql, SqlMysqlSetup } from '@leyyo/sql-mysql';
-import { NewsqlTidbConfig, type NewsqlTidbOptions } from './config.ts';
+import { NewsqlTidbConfig, type NewsqlTidbOptions } from './config/tidb.config.ts';
 
 /** The client of the Mysql driver's library, taken through that driver (its library is its peer). */
 type Pool = SqlMysql['native'];

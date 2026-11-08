@@ -4,5 +4,5 @@ export {
   NEWSQL_YUGABYTEDB_CONFIG,
   NewsqlYugabytedbConfig,
   type NewsqlYugabytedbOptions,
-} from './config.ts';
+} from './config/yugabytedb.config.ts';
 export { NewsqlYugabytedb, NewsqlYugabytedbSetup } from './yugabytedb.ts';

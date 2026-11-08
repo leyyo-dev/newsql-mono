@@ -14,7 +14,7 @@ import {
   type SqlSettings,
 } from '@leyyo/sql';
 import { Spanner, type Database, type SpannerOptions } from '@google-cloud/spanner';
-import { NewsqlSpannerConfig, type NewsqlSpannerOptions } from './config.ts';
+import { NewsqlSpannerConfig, type NewsqlSpannerOptions } from './config/spanner.config.ts';
 
 /**
  * The setup of `NewsqlSpanner`: `.configure(...)`, `.native(...)` with the client options of
