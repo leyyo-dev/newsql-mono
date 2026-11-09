@@ -132,7 +132,11 @@ export class NewsqlSpanner
       throw new DeveloperError(
         'leyyo.sql.spanner.positional-params',
         'Spanner takes named parameters (@id, @name) as an object',
-        { database: this.name },
+        {
+          database: this.name,
+          hint: 'Spanner binds parameters by name (@id in the SQL, id in the object); it has no positional ? or $1 parameters.',
+          fix: "Name the parameters in the SQL and pass an object: execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name: 'Ada' }).",
+        },
       );
     }
     const values = params as Readonly<Record<string, unknown>> | undefined;
