@@ -13,8 +13,3 @@
   reads; until then through `native`.
 - [5][acc] **Real clusters**: the suites ran only against local containers (CockroachDB,
   YugabyteDB, TiDB) and the Spanner emulator; run them on real clusters.
-- [6][mid] **Hooks through a driver** (2026-11-08): the drivers report through `SqlBase` of
-  `@leyyo/sql`, whose hooks are not in the registry yet. Once a version of `@leyyo/sql` with
-  `sqls.hook(...)` is published, raise the ranges (`leyyo update`) and add a test per driver
-  without a server: a subclass whose `open` gives a stand-in client, `sqls.hook(...)` with a
-  `digestKey`, and the `opened` event with the driver's `tech` and the password as a digest.
