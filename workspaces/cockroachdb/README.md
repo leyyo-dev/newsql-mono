@@ -65,8 +65,8 @@ const reports = NewsqlCockroachdb.create('reports')
 - A transaction CockroachDB asks to retry (`40001`, "restart transaction") is `SqlDeadlockError`;
   a statement whose result is unknown because the connection broke (`40003`) is
   `SqlUnavailableError`. The other codes are mapped as in `@leyyo/sql-postgres`.
-- Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`. Transactions, with their
-  retry loop, go through `native` until `@leyyo/sql` has them.
+- Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`.
+- `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs its work again up to 3 times after a `SqlDeadlockError` (`retries` of its options changes it).
 - **Knex.** `import '@leyyo/newsql-cockroachdb/knex'` registers the `cockroachdb` type of `@leyyo/sql-knex`:
   `SqlKnex.create().configure('cockroachdb').attach()`.
 

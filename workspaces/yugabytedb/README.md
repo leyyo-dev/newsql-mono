@@ -69,6 +69,7 @@ const reports = NewsqlYugabytedb.create('reports')
   transaction). A tablet without a leader is `SqlUnavailableError`.
 - Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`. One host per connection;
   YugabyteDB's smart driver (load balancing over the nodes) is not used.
+- `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs its work again up to 3 times after a `SqlDeadlockError` (`retries` of its options changes it).
 - **Knex.** `import '@leyyo/newsql-yugabytedb/knex'` registers the `yugabytedb` type of `@leyyo/sql-knex`:
   `SqlKnex.create().configure('yugabytedb').attach()`.
 

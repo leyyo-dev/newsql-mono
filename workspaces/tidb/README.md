@@ -66,6 +66,9 @@ const reports = NewsqlTidb.create('reports')
   transaction error (8022, 8002) or a changed schema (8027, 8028). PD or TiKV that cannot answer
   (9001-9005) is `SqlUnavailableError`. The other numbers are mapped as in `@leyyo/sql-mysql`.
 - Parameters are `?` (an array) or `:name` (an object); `native` is mysql2's `Pool`.
+- `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs its work again up to 3 times after a `SqlDeadlockError` (`retries` of its options changes it). TiDB has no serializable isolation: asking for it is a
+  `DeveloperError` (`leyyo.sql.unsupported-transaction`); `read-uncommitted` runs as
+  `read-committed`.
 - **Knex.** `import '@leyyo/newsql-tidb/knex'` registers the `tidb` type of `@leyyo/sql-knex`:
   `SqlKnex.create().configure('tidb').attach()`.
 

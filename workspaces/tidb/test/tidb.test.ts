@@ -40,6 +40,7 @@ describe.skipIf(!isSet)('[2] TiDB server', () => {
       selectAll: (t) => `SELECT id, name FROM ${t} ORDER BY id`,
       rename: (t) => `UPDATE ${t} SET name = :name WHERE id = :id`,
       params: (id, name) => ({ id, name }),
+      readOnly: 'refuses-writes',
     },
   });
 });
@@ -119,5 +120,37 @@ describe('[3.3] knex', () => {
     expect(kx.isOwned).toBe(true);
     const rows: unknown = await kx.native.raw('SELECT 1 AS one');
     expect(rows).toBeDefined();
+  });
+});
+
+describe.skipIf(!isSet)('[3.4] transactions', () => {
+  beforeAll(() => {
+    config.load({ sources: [envSource()] });
+  });
+
+  afterEach(() => {
+    sqls.$testReset();
+  });
+
+  it('[3.4.1] serializable is refused; a conflict runs the work again 3 times by default', async () => {
+    const db = NewsqlTidb.create('tx-check').configure(config.get(NewsqlTidbConfig)).attach();
+    await db.connect();
+    try {
+      const refused = await db
+        .transaction(() => Promise.resolve(), { isolation: 'serializable' })
+        .catch((e: unknown) => e);
+      expect((refused as { code?: string }).code).toBe('leyyo.sql.unsupported-transaction');
+      let runs = 0;
+      const failed = await db
+        .transaction(() => {
+          runs++;
+          return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
+        })
+        .catch((e: unknown) => e);
+      expect(failed).toBeInstanceOf(SqlDeadlockError);
+      expect(runs).toBe(4);
+    } finally {
+      await db.close();
+    }
   });
 });

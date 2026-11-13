@@ -57,6 +57,11 @@ export class NewsqlCockroachdb
   override readonly tech: string = 'cockroachdb';
   /** The port of CockroachDB when the options give none. */
   readonly defaultPort: number = DEFAULT_PORT;
+  /**
+   * CockroachDB aborts a transaction that conflicts with another and asks the client to run it again
+   * (`SqlDeadlockError`): `transaction` runs the work again up to 3 times unless its options say.
+   */
+  protected override readonly transactionRetries: number = 3;
 
   /** The setup of a CockroachDB database. */
   static override create(name?: string): NewsqlCockroachdbSetup {

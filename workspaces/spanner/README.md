@@ -67,8 +67,11 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
 - `execute` runs a query in a single-use read-only transaction, a DML statement (`INSERT`,
   `UPDATE`, `DELETE`, with `THEN RETURN` too) in a read-write transaction of its own, and a schema
   change (`CREATE`, `ALTER`, `DROP`, ...) through `updateSchema`, waiting until it is done.
-- `native` is the client's `Database`; transactions of several statements, mutations, batches and
-  stale reads go through it.
+- `transaction(work)` is a read-write transaction of Spanner (`getTransaction`), a read-only one
+  (`isReadOnly`) a strong snapshot; Spanner is serializable whatever `isolation` asks. A
+  transaction Spanner aborts for a conflict (`ABORTED`) runs again up to 3 times. `batch` is
+  `batchUpdate`, `stream` is `runStream`.
+- `native` is the client's `Database`; mutations and stale reads go through it.
 - Errors by gRPC status: `ALREADY_EXISTS` and the constraint messages of `FAILED_PRECONDITION`
   are `SqlConstraintError`, `ABORTED` is `SqlDeadlockError`, `INVALID_ARGUMENT` is
   `SqlQueryError`, `UNAVAILABLE` and `DEADLINE_EXCEEDED` are `SqlUnavailableError`, missing or

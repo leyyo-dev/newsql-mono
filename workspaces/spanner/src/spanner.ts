@@ -9,9 +9,11 @@ import {
   SqlSetup,
   SqlUnavailableError,
   type SqlErrorClass,
+  type SqlNativeTransaction,
   type SqlParams,
   type SqlResult,
   type SqlSettings,
+  type SqlTransactionOptions,
 } from '@leyyo/sql';
 import { Spanner, type Database, type SpannerOptions } from '@google-cloud/spanner';
 import { NewsqlSpannerConfig, type NewsqlSpannerOptions } from './config/spanner.config.ts';
@@ -69,7 +71,10 @@ const CREDENTIAL_MESSAGES = [/default credentials/i, /unable to detect a project
  * `.configure({ projectId, instance, database })` takes the options. Parameters
  * are named, `@id`, `@name` (an object). A query runs in a single-use read-only transaction, a
  * DML statement in a read-write transaction of its own, and a schema change (`CREATE`, `ALTER`,
- * `DROP`, ...) through `updateSchema`, awaited until it is done.
+ * `DROP`, ...) through `updateSchema`, awaited until it is done. `transaction` is a read-write
+ * transaction (a read-only one a strong snapshot), serializable whatever the options ask; Spanner
+ * aborts one that conflicts (`SqlDeadlockError`), and it runs again up to 3 times. A batch is
+ * `batchUpdate`, a stream `runStream`.
  */
 export class NewsqlSpanner
   extends SqlBase<Database, NewsqlSpannerOptions>
@@ -77,6 +82,8 @@ export class NewsqlSpanner
 {
   /** Spanner has no host and no port. */
   readonly defaultPort: undefined = undefined;
+  /** Spanner aborts a conflicting transaction for the client to run it again. */
+  protected override readonly transactionRetries: number = 3;
   private readonly _library: SpannerOptions;
   private _timeoutMs: number | undefined;
   private _spanner: Spanner | undefined;
@@ -128,24 +135,7 @@ export class NewsqlSpanner
   }
 
   protected async run<R>(native: Database, sql: string, params?: SqlParams): Promise<SqlResult<R>> {
-    if (Array.isArray(params)) {
-      throw new DeveloperError(
-        'leyyo.sql.spanner.positional-params',
-        'Spanner takes named parameters (@id, @name) as an object',
-        {
-          database: this.name,
-          hint: 'Spanner binds parameters by name (@id in the SQL, id in the object); it has no positional ? or $1 parameters.',
-          fix: "Name the parameters in the SQL and pass an object: execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name: 'Ada' }).",
-        },
-      );
-    }
-    const values = params as Readonly<Record<string, unknown>> | undefined;
-    const statement = {
-      sql,
-      ...(values === undefined ? {} : { params: { ...values } }),
-      json: true,
-      ...this._gax(),
-    };
+    const statement = this._statementOf(sql, params);
     const word = this._firstWordOf(sql);
     if (DDL.has(word)) {
       const [operation] = await native.updateSchema(sql);
@@ -170,6 +160,105 @@ export class NewsqlSpanner
     }
     const [rows] = await native.run(statement);
     return { rows: rows as R[], affected: 0 };
+  }
+
+  protected override async begin(
+    native: Database,
+    options: SqlTransactionOptions,
+  ): Promise<SqlNativeTransaction> {
+    if (options.isReadOnly === true) {
+      const [snapshot] = await native.getSnapshot({ strong: true });
+      const end = (): Promise<void> => {
+        snapshot.end();
+        return Promise.resolve();
+      };
+      return {
+        run: async (sql, params) => {
+          const [rows] = await snapshot.run(this._statementOf(sql, params));
+          // Rows of any shape: the caller names it.
+          return { rows: rows as never[], affected: 0 };
+        },
+        stream: (sql, params) =>
+          snapshot.runStream(this._statementOf(sql, params)) as AsyncIterable<never>,
+        commit: end,
+        rollback: end,
+      };
+    }
+    const [tx] = await native.getTransaction();
+    await tx.begin();
+    return {
+      run: async (sql, params) => {
+        const [rows, stats] = await tx.run(this._statementOf(sql, params));
+        const isWrite = DML.has(this._firstWordOf(sql));
+        return {
+          rows: rows as never[],
+          affected: isWrite ? Number(String(stats.rowCountExact ?? 0)) : 0,
+        };
+      },
+      stream: (sql, params) => tx.runStream(this._statementOf(sql, params)) as AsyncIterable<never>,
+      batch: async (sql, paramSets) => {
+        const [counts] = await tx.batchUpdate(paramSets.map((p) => this._statementOf(sql, p)));
+        return counts.reduce((sum, count) => sum + count, 0);
+      },
+      commit: async () => {
+        await tx.commit();
+      },
+      rollback: async () => {
+        await tx.rollback();
+      },
+    };
+  }
+
+  /**
+   * The rows as they come (`runStream`).
+   * @yields {R} Each row.
+   */
+  protected override async *streamRows<R>(
+    native: Database,
+    sql: string,
+    params?: SqlParams,
+  ): AsyncGenerator<R> {
+    const stream = native.runStream(this._statementOf(sql, params));
+    try {
+      for await (const row of stream) {
+        yield row as R;
+      }
+    } finally {
+      stream.destroy();
+    }
+  }
+
+  /**
+   * A statement of Spanner: the SQL, its named parameters, JSON rows and the timeout.
+   * @throws {DeveloperError} `leyyo.sql.spanner.positional-params` for an array of parameters.
+   */
+  private _statementOf(
+    sql: string,
+    params?: SqlParams,
+  ): {
+    sql: string;
+    params?: Record<string, unknown>;
+    json: true;
+    gaxOptions?: { timeout: number };
+  } {
+    if (Array.isArray(params)) {
+      throw new DeveloperError(
+        'leyyo.sql.spanner.positional-params',
+        'Spanner takes named parameters (@id, @name) as an object',
+        {
+          database: this.name,
+          hint: 'Spanner binds parameters by name (@id in the SQL, id in the object); it has no positional ? or $1 parameters.',
+          fix: "Name the parameters in the SQL and pass an object: execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name: 'Ada' }).",
+        },
+      );
+    }
+    const values = params as Readonly<Record<string, unknown>> | undefined;
+    return {
+      sql,
+      ...(values === undefined ? {} : { params: { ...values } }),
+      json: true,
+      ...this._gax(),
+    };
   }
 
   protected errorClassOf(e: unknown): SqlErrorClass | undefined {

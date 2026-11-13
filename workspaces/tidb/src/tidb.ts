@@ -3,7 +3,9 @@ import {
   SqlDeadlockError,
   SqlUnavailableError,
   type SqlErrorClass,
+  type SqlNativeTransaction,
   type SqlSettings,
+  type SqlTransactionOptions,
 } from '@leyyo/sql';
 import { SqlMysql, SqlMysqlSetup } from '@leyyo/sql-mysql';
 import { NewsqlTidbConfig, type NewsqlTidbOptions } from './config/tidb.config.ts';
@@ -56,6 +58,34 @@ export class NewsqlTidb extends SqlMysql implements NewsqlBase<Pool, NewsqlTidbO
   override readonly tech: string = 'tidb';
   /** The port of TiDB when the options give none. */
   readonly defaultPort: number = DEFAULT_PORT;
+  /**
+   * TiDB aborts a transaction that conflicts with another and asks the client to run it again
+   * (`SqlDeadlockError`): `transaction` runs the work again up to 3 times unless its options say.
+   */
+  protected override readonly transactionRetries: number = 3;
+
+  /**
+   * TiDB has read committed and repeatable read (snapshot isolation): read uncommitted runs as read
+   * committed, the next stronger one; serializable it has not.
+   * @throws {DeveloperError} `leyyo.sql.unsupported-transaction` for `serializable`.
+   */
+  protected override begin(
+    native: Pool,
+    options: SqlTransactionOptions,
+  ): Promise<SqlNativeTransaction> {
+    if (options.isolation === 'serializable') {
+      throw this.unsupported(
+        'serializable isolation',
+        "Ask for 'repeatable-read' (TiDB's snapshot isolation), or lock the rows the work reads with SELECT ... FOR UPDATE.",
+      );
+    }
+    return super.begin(
+      native,
+      options.isolation === 'read-uncommitted'
+        ? { ...options, isolation: 'read-committed' }
+        : options,
+    );
+  }
 
   /** The setup of a TiDB database. */
   static override create(name?: string): NewsqlTidbSetup {
