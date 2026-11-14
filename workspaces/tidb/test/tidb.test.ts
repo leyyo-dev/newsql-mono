@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config, envSource, packageGuard, registry, Sealed } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   SqlDuplicateError,
   SqlDeadlockError,
@@ -16,7 +17,7 @@ import { attachHere, createHere } from './fixtures/attacher.ts';
 
 // Runs against a real server when NEWSQL_TIDB_HOST is set, with the other NEWSQL_TIDB_* keys of its
 // config; skipped otherwise.
-const isSet = process.env['NEWSQL_TIDB_HOST'] !== undefined;
+const isSet = testTool.envOf('NEWSQL_TIDB')['host'] !== undefined;
 
 /** The parent's `open`, which the port tests watch instead of connecting. */
 interface Opener {
@@ -137,20 +138,21 @@ describe.skipIf(!isSet)('[3.4] transactions', () => {
     const db = NewsqlTidb.create('tx-check').configure(config.get(NewsqlTidbConfig)).attach();
     await db.connect();
     try {
-      const refused = await db
-        .transaction(() => Promise.resolve(), { isolation: 'serializable' })
-        .catch((e: unknown) => e);
-      expect((refused as { code?: string }).code).toBe('leyyo.sql.unsupported-transaction');
+      expect(
+        await testTool.rejectionCodeOf(
+          db.transaction(() => Promise.resolve(), { isolation: 'serializable' }),
+        ),
+      ).toBe('leyyo.sql.unsupported-transaction');
       let runs = 0;
       const work = (): Promise<never> => {
         runs++;
         return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
       };
-      const failed = await db.transaction(work).catch((e: unknown) => e);
+      const failed = await testTool.rejectionOf(db.transaction(work));
       expect(failed).toBeInstanceOf(SqlDeadlockError);
       expect(runs).toBe(1);
       runs = 0;
-      await db.transaction(work, { retries: 3 }).catch((e: unknown) => e);
+      await testTool.rejectionOf(db.transaction(work, { retries: 3 }));
       expect(runs).toBe(4);
     } finally {
       await db.close();

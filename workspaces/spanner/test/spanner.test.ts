@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DeveloperError, packageGuard, registry, Sealed } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   SqlAuthenticationError,
   SqlDatabaseError,
@@ -22,7 +23,7 @@ import { attachHere, createHere } from './fixtures/attacher.ts';
 
 // Runs against the emulator when SPANNER_EMULATOR_HOST is set (host:port, read by the library
 // itself); the suite creates the instance and the database it needs. Skipped otherwise.
-const emulator = process.env['SPANNER_EMULATOR_HOST'];
+const emulator = testTool.envOf('SPANNER_EMULATOR')['host'];
 if (emulator !== undefined) {
   // Off Google Cloud the auth library looks for its metadata server on every call and waits for
   // it to time out; the emulator needs no credentials.
@@ -213,16 +214,16 @@ describe('[3.3] transactions', () => {
   it('[3.3.2] an ABORTED the work throws itself is no conflict and never runs it again', async () => {
     const db = offline(NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach());
     let runs = 0;
-    const failed = await db
-      .transaction(
+    const failed = await testTool.rejectionOf(
+      db.transaction(
         () => {
           runs++;
           // ABORTED of another Google client inside the work.
           return Promise.reject(Object.assign(new Error('other client aborted'), { code: 10 }));
         },
         { retries: 3 },
-      )
-      .catch((e: unknown) => e);
+      ),
+    );
     expect(runs).toBe(1);
     expect(failed).not.toBeInstanceOf(SqlDeadlockError);
   });

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { testTool } from '@leyyo/core/testing';
 import { sqls, type SourceOpened, type SqlSettings } from '@leyyo/sql';
 import {
   NewsqlSpanner,
@@ -38,9 +39,6 @@ class OfflineSpanner extends NewsqlSpanner {
   }
 }
 
-/** Waits until the hooks' calls, which are not awaited, ran. */
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
-
 afterEach(() => {
   sqls.$testReset();
 });
@@ -53,7 +51,7 @@ describe('[4.1] hooks', () => {
       .configure({ projectId: 'acme', instance: 'main', database: 'orders' })
       .attach();
     await db.connect();
-    await settle();
+    await testTool.settle();
     expect(got[0]).toMatchObject({
       area: 'sql',
       tech: 'spanner',

@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config, envSource, packageGuard, registry, Sealed } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   SqlDuplicateError,
   SqlDatabaseError,
@@ -17,7 +18,7 @@ import { attachHere, createHere } from './fixtures/attacher.ts';
 
 // Runs against a real server when NEWSQL_YUGABYTEDB_HOST is set, with the other NEWSQL_YUGABYTEDB_* keys of
 // its config; skipped otherwise.
-const isSet = process.env['NEWSQL_YUGABYTEDB_HOST'] !== undefined;
+const isSet = testTool.envOf('NEWSQL_YUGABYTEDB')['host'] !== undefined;
 
 /** The parent's `open`, which the port tests watch instead of connecting. */
 interface Opener {

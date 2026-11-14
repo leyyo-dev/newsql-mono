@@ -7,6 +7,7 @@ import {
   type SourceHook,
   type SourceOpened,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { NewsqlServerConfig } from '@leyyo/newsql';
 
 /** A driver's config, as each NewSQL driver declares its own. */
@@ -17,9 +18,6 @@ class HookConfig extends NewsqlServerConfig {}
 class FakeNewsql {
   readonly tech = 'cockroachdb';
 }
-
-/** Waits until the hooks' calls, which are not awaited, ran. */
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 const KEY = { id: 'k1', secret: 'newsql-hook-key' };
 
@@ -41,7 +39,7 @@ describe('[3.1] hooks', () => {
       options,
       library: undefined,
     });
-    await settle();
+    await testTool.settle();
     expect(got[0]?.fields).toEqual({
       host: 'db.local',
       database: 'app',

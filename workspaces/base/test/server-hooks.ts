@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { sourceHookTool } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { sqls, type SourceOpened, type SqlBase, type SqlServerOptions } from '@leyyo/sql';
 
 /** A NewSQL driver on a host, as the hooks test uses it. */
@@ -17,9 +18,6 @@ export interface ServerHooksTarget {
   /** The user its tests connect as. */
   readonly user: string;
 }
-
-/** Waits until the hooks' calls, which are not awaited, ran. */
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 const KEY = { id: 'k1', secret: 'newsql-hook-key' };
 
@@ -51,7 +49,7 @@ export function serverHooksSuite(target: ServerHooksTarget): void {
         .attach();
       await db.connect();
       onTestFinished(() => db.close());
-      await settle();
+      await testTool.settle();
       const [event] = got;
       expect(event).toMatchObject({
         area: 'sql',

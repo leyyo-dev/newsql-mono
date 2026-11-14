@@ -59,6 +59,10 @@ standard TC39 decorators, `@leyyo/core` imported first.
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids.
 - Test runs are quiet: console output shows only for failing tests.
+- The shared test helpers come from the registry: `guardSuite` of `@leyyo/test/vitest` is every
+  package's `guard.test.ts`; `testTool` of `@leyyo/core/testing` gives the config sources, the
+  rejection readers, `settle` and the server keys (`envOf`). The attach tests of the drivers keep
+  their own `test/fixtures/attacher.ts`: they also check a setup created from another package.
 - Every driver runs the shared suite of `@leyyo/sql/testing` (`sqlSuite`) through its own config
   when its host is set, and skips it otherwise; the memory implementation of SQL (`prv.6.8`) is
   SQLite in memory, in `@leyyo/sql-sqlite`.
