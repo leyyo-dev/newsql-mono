@@ -63,7 +63,7 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
   credentials are the client's (Application Default Credentials, or `.native(...)`).
   `GOOGLE_CLOUD_PROJECT`, which the client reads too, is the alias of the project.
 - Parameters are named (`@id`, `@name`) and given as an object; an array is a `DeveloperError`.
-  Integers are sent as `INT64`, other numbers as `FLOAT64`.
+  Every parameter is sent with its type; see "Parameter types" below.
 - `execute` runs a query in a single-use read-only transaction, a DML statement (`INSERT`,
   `UPDATE`, `DELETE`, with `THEN RETURN` too) in a read-write transaction of its own, and a schema
   change (`CREATE`, `ALTER`, `DROP`, ...) through `updateSchema`, waiting until it is done.
@@ -86,6 +86,45 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
 - With `SPANNER_EMULATOR_HOST` set the client library itself connects to the emulator.
 - Knex has no Spanner dialect, so there is no knex type for it.
 
+## Parameter types
+
+Spanner checks the type of every parameter against its use and refuses a parameter without one
+(`Type code must be specified`). The driver sends a type with every parameter:
+
+| Value                                     | Type                                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| a string, a boolean, a `Buffer`, a `Date` | `STRING`, `BOOL`, `BYTES`, `TIMESTAMP` (the inference of `@google-cloud/spanner`)                      |
+| a number                                  | `INT64` for an integer, `FLOAT64` otherwise                                                            |
+| a wrapper of the library                  | its type: `spanner.Spanner.numeric('1.5')`, `.float(2)`, `.int('9007199254740993')`, `.date(...)`, ... |
+| a plain object, an array                  | `JSON`; `ARRAY<...>` of its first non-null item                                                        |
+| `null`, `undefined`                       | `STRING` (`undefined` is sent as NULL)                                                                 |
+| an empty array, an array of nulls         | `ARRAY<STRING>`                                                                                        |
+| `new NewsqlSpannerParam(value, type)`     | the given type                                                                                         |
+
+Spanner never turns a NULL of one type into another: a `STRING` NULL fits `STRING`, `DATE` and
+`TIMESTAMP` columns only, and `INT64`, `BOOL`, `FLOAT64`, `NUMERIC`, `JSON`, `BYTES` and array
+columns refuse it (`SqlQueryError`, "Value has type STRING which cannot be inserted into column").
+A null for such a column, or a value whose type the driver cannot tell, takes its type from a
+`NewsqlSpannerParam`:
+
+```ts
+import { NewsqlSpannerParam } from '@leyyo/newsql-spanner';
+
+await main.execute('UPDATE users SET age = @age, tags = @tags, note = @note WHERE id = @id', {
+  id: 7,
+  age: new NewsqlSpannerParam(null, 'int64'),
+  tags: new NewsqlSpannerParam(null, { type: 'array', child: 'string' }),
+  note: null, // STRING
+});
+```
+
+A type is a `NewsqlSpannerTypeName`, the names of the library: `bool`, `int64`, `float32`,
+`float64`, `numeric`, `string`, `bytes`, `json`, `date`, `timestamp`, `uuid`, `interval`; or
+`{ type: 'array', child }` of one (Spanner has no arrays of arrays). `NewsqlSpannerParam` checks it
+and throws the `DeveloperError` `leyyo.sql.spanner.unknown-type` for any other. Its value is
+encoded as the library encodes it; a numeric or a big integer goes as a string or a wrapper of the
+library. The same holds in a transaction, a batch and a stream.
+
 <!-- lists:start -->
 
 ## Environment variables
@@ -107,12 +146,15 @@ The package defines no error classes.
 
 The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
 
-| Code                                  | Message                                                  |
-| ------------------------------------- | -------------------------------------------------------- |
-| `leyyo.sql.spanner.positional-params` | Spanner takes named parameters (@id, @name) as an object |
+| Code                                  | Message                                                                                |
+| ------------------------------------- | -------------------------------------------------------------------------------------- |
+| `leyyo.sql.spanner.positional-params` | Spanner takes named parameters (@id, @name) as an object                               |
+| `leyyo.sql.spanner.unknown-type`      | The type of a Spanner parameter is not one of NewsqlSpannerTypeName or an array of one |
 
 ## Literals
 
-The package defines no literals.
+| Literal                 | Values                                                                                                               |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `NewsqlSpannerTypeName` | `bool`, `int64`, `float32`, `float64`, `numeric`, `string`, `bytes`, `json`, `date`, `timestamp`, `uuid`, `interval` |
 
 <!-- lists:end -->

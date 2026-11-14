@@ -1,0 +1,16 @@
+{
+  "leyyo.newsql.spanner.NewsqlSpannerTypeName": {
+    "bool": "BOOL",
+    "int64": "INT64",
+    "float32": "FLOAT32",
+    "float64": "FLOAT64",
+    "numeric": "NUMERIC",
+    "string": "STRING",
+    "bytes": "BYTES",
+    "json": "JSON",
+    "date": "DATE",
+    "timestamp": "TIMESTAMP",
+    "uuid": "UUID",
+    "interval": "INTERVAL"
+  }
+}

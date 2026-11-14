@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DeveloperError, packageGuard, registry, Sealed } from '@leyyo/core';
 import {
   SqlAuthenticationError,
@@ -11,7 +11,13 @@ import {
   sqls,
 } from '@leyyo/sql';
 import { sqlSuite } from '@leyyo/sql/testing';
-import { NewsqlSpanner, NewsqlSpannerConfig, spanner } from '@leyyo/newsql-spanner';
+import {
+  NewsqlSpanner,
+  NewsqlSpannerConfig,
+  NewsqlSpannerParam,
+  spanner,
+  type NewsqlSpannerType,
+} from '@leyyo/newsql-spanner';
 import { attachHere, createHere } from './fixtures/attacher.ts';
 
 // Runs against the emulator when SPANNER_EMULATOR_HOST is set (host:port, read by the library
@@ -52,9 +58,6 @@ async function prepare(): Promise<void> {
   }
 }
 
-/** The marker of a null name in the statements of the suite; see its `insert`. */
-const NULL_NAME = '<null>';
-
 describe.skipIf(emulator === undefined)('[2] Spanner emulator', () => {
   beforeAll(prepare, 60_000);
 
@@ -67,15 +70,11 @@ describe.skipIf(emulator === undefined)('[2] Spanner emulator', () => {
       create: (t) =>
         `CREATE TABLE ${t} (id INT64 NOT NULL, name STRING(100) NOT NULL) PRIMARY KEY (id)`,
       drop: (t) => `DROP TABLE ${t}`,
-      // Spanner refuses an untyped NULL parameter (INVALID_ARGUMENT: "Type code must be
-      // specified") and the driver passes no parameter types, so a null name travels as a marker
-      // that NULLIF turns into a STRING NULL; the NOT NULL column then refuses it as a database
-      // would ([2.2.4]).
-      insert: (t) => `INSERT INTO ${t} (id, name) VALUES (@id, NULLIF(@name, '${NULL_NAME}'))`,
+      insert: (t) => `INSERT INTO ${t} (id, name) VALUES (@id, @name)`,
       selectAll: (t) => `SELECT id, name FROM ${t} ORDER BY id`,
       rename: (t) => `UPDATE ${t} SET name = @name WHERE id = @id`,
-      // The suite passes null for [2.2.4], though the type says string.
-      params: (id, name: string | null) => ({ id, name: name ?? NULL_NAME }),
+      // [2.2.4] passes a null name: the driver sends it as a STRING NULL.
+      params: (id, name) => ({ id, name }),
       readOnly: 'refuses-writes',
     },
   });
@@ -295,5 +294,161 @@ describe('[3.5] only the application attaches', () => {
     } finally {
       packageGuard.$testReset('@test/newsql-attacher');
     }
+  });
+});
+
+describe('[3.6] parameter types', () => {
+  afterEach(() => {
+    sqls.$testReset();
+  });
+
+  /** The statement the driver gives the library for these parameters. */
+  const statementOf = (params?: object): Record<string, unknown> => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const internals = db as unknown as {
+      _statementOf(sql: string, params?: object): Record<string, unknown>;
+    };
+    return internals._statementOf('SELECT 1', params);
+  };
+
+  it('[3.6.1] a null or undefined value is a STRING NULL; the library infers the other types', () => {
+    const statement = statementOf({ id: 7, name: 'Ada', age: null, note: undefined });
+    expect(statement['params']).toEqual({ id: 7, name: 'Ada', age: null, note: null });
+    expect(statement['types']).toEqual({ age: 'string', note: 'string' });
+  });
+
+  it('[3.6.2] a NewsqlSpannerParam sends its value with its type', () => {
+    const statement = statementOf({
+      age: new NewsqlSpannerParam(null, 'int64'),
+      day: new NewsqlSpannerParam('2026-11-14', 'date'),
+      tags: new NewsqlSpannerParam(undefined, { type: 'array', child: 'int64' }),
+    });
+    expect(statement['params']).toEqual({ age: null, day: '2026-11-14', tags: null });
+    expect(statement['types']).toEqual({
+      age: 'int64',
+      day: 'date',
+      tags: { type: 'array', child: 'int64' },
+    });
+  });
+
+  it('[3.6.3] an empty array or one of nulls is an ARRAY<STRING>', () => {
+    const statement = statementOf({ none: [], nulls: [null, undefined], ids: [1, null] });
+    expect(statement['params']).toEqual({ none: [], nulls: [null, null], ids: [1, null] });
+    expect(statement['types']).toEqual({
+      none: { type: 'array', child: 'string' },
+      nulls: { type: 'array', child: 'string' },
+    });
+  });
+
+  it('[3.6.4] a statement without parameters has no types', () => {
+    const statement = statementOf();
+    expect(statement).not.toHaveProperty('params');
+    expect(statement).not.toHaveProperty('types');
+  });
+
+  it('[3.6.5] an unknown type name, or an array of arrays, is a DeveloperError', () => {
+    const typeOf = (type: unknown): NewsqlSpannerType => type as NewsqlSpannerType;
+    for (const type of [
+      'integer',
+      'INT64',
+      { type: 'array', child: 'varchar' },
+      { type: 'array', child: { type: 'array', child: 'int64' } },
+      { type: 'struct' },
+    ]) {
+      expect(() => new NewsqlSpannerParam(null, typeOf(type)), JSON.stringify(type)).toThrow(
+        expect.objectContaining({ code: 'leyyo.sql.spanner.unknown-type' }),
+      );
+    }
+    expect(new NewsqlSpannerParam(null, { type: 'array', child: 'timestamp' }).type).toEqual({
+      type: 'array',
+      child: 'timestamp',
+    });
+  });
+});
+
+describe.skipIf(emulator === undefined)('[3.7] null parameters on the emulator', () => {
+  const TABLE = `leyyo_null_params_${String(process.pid)}_${String(Date.now())}`;
+  let db: NewsqlSpanner;
+
+  beforeAll(async () => {
+    await prepare();
+    db = NewsqlSpanner.create('nulls')
+      .configure({ projectId: PROJECT, instance: INSTANCE, database: DATABASE })
+      .attach();
+    await db.connect();
+    await db.execute(`DROP TABLE ${TABLE}`).catch(() => undefined);
+    await db.execute(
+      `CREATE TABLE ${TABLE} (id INT64 NOT NULL, i INT64, s STRING(100), ts TIMESTAMP, d DATE, ` +
+        `b BOOL, f FLOAT64, j JSON, a ARRAY<INT64>) PRIMARY KEY (id)`,
+    );
+  }, 120_000);
+
+  afterAll(async () => {
+    await db.execute(`DROP TABLE ${TABLE}`).catch(() => undefined);
+    await db.close();
+    sqls.$testReset();
+  }, 120_000);
+
+  /** The row of an id. */
+  const rowOf = async (id: number): Promise<Record<string, unknown> | undefined> =>
+    (await db.execute(`SELECT * FROM ${TABLE} WHERE id = @id`, { id })).rows[0];
+
+  it('[3.7.1] a null goes into nullable STRING, TIMESTAMP and DATE columns as it is', async () => {
+    await db.execute(`INSERT INTO ${TABLE} (id, s, ts, d) VALUES (@id, @s, @ts, @d)`, {
+      id: 1,
+      s: null,
+      ts: null,
+      d: undefined,
+    });
+    expect(await rowOf(1)).toMatchObject({ s: null, ts: null, d: null });
+  });
+
+  it('[3.7.2] a null of another type is refused as a STRING; the given type lets it in', async () => {
+    await expect(
+      db.execute(`INSERT INTO ${TABLE} (id, i) VALUES (@id, @i)`, { id: 2, i: null }),
+    ).rejects.toThrow(SqlQueryError);
+    await db.execute(`INSERT INTO ${TABLE} (id, i, b, f, j, a) VALUES (@id, @i, @b, @f, @j, @a)`, {
+      id: 2,
+      i: new NewsqlSpannerParam(null, 'int64'),
+      b: new NewsqlSpannerParam(null, 'bool'),
+      f: new NewsqlSpannerParam(null, 'float64'),
+      j: new NewsqlSpannerParam(null, 'json'),
+      a: new NewsqlSpannerParam(null, { type: 'array', child: 'int64' }),
+    });
+    expect(await rowOf(2)).toMatchObject({ i: null, b: null, f: null, j: null, a: null });
+  });
+
+  it('[3.7.3] typed nulls set columns back to NULL in an update, a transaction and a batch', async () => {
+    await db.execute(`INSERT INTO ${TABLE} (id, i, s) VALUES (@id, @i, @s)`, {
+      id: 3,
+      i: 30,
+      s: 'x',
+    });
+    await db.execute(`UPDATE ${TABLE} SET i = @i, s = @s WHERE id = @id`, {
+      id: 3,
+      i: new NewsqlSpannerParam(null, 'int64'),
+      s: null,
+    });
+    expect(await rowOf(3)).toMatchObject({ i: null, s: null });
+    await db.transaction(async (tx) => {
+      await tx.execute(`INSERT INTO ${TABLE} (id, i) VALUES (@id, @i)`, {
+        id: 4,
+        i: new NewsqlSpannerParam(undefined, 'int64'),
+      });
+    });
+    expect(await rowOf(4)).toMatchObject({ i: null });
+    await db.batch(`INSERT INTO ${TABLE} (id, s) VALUES (@id, @s)`, [
+      { id: 5, s: null },
+      { id: 6, s: 'y' },
+    ]);
+    expect(await rowOf(5)).toMatchObject({ s: null });
+  });
+
+  it('[3.7.4] a typed value and a STRING NULL in a condition', async () => {
+    const { rows } = await db.execute(
+      `SELECT id FROM ${TABLE} WHERE d = @d OR i IS NOT DISTINCT FROM @i ORDER BY id`,
+      { d: new NewsqlSpannerParam('2026-11-14', 'date'), i: new NewsqlSpannerParam(null, 'int64') },
+    );
+    expect(rows.map((r) => Number(r['id']))).toContain(2);
   });
 });

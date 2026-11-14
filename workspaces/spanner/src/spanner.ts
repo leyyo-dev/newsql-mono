@@ -19,6 +19,7 @@ import {
 } from '@leyyo/sql';
 import { Spanner, type Database, type SpannerOptions } from '@google-cloud/spanner';
 import { NewsqlSpannerConfig, type NewsqlSpannerOptions } from './config/spanner.config.ts';
+import { NewsqlSpannerParam, type NewsqlSpannerType } from './param.ts';
 
 /**
  * The setup of `NewsqlSpanner`: `.configure(...)`, `.native(...)` with the client options of
@@ -74,7 +75,8 @@ const CREDENTIAL_MESSAGES = [/default credentials/i, /unable to detect a project
  * A Google Cloud Spanner database (GoogleSQL dialect) through `@google-cloud/spanner`:
  * `NewsqlSpanner.create().configure(NEWSQL_SPANNER_CONFIG).attach()` reads `NEWSQL_SPANNER_*`,
  * `.configure({ projectId, instance, database })` takes the options. Parameters
- * are named, `@id`, `@name` (an object). A query runs in a single-use read-only transaction, a
+ * are named, `@id`, `@name` (an object), and sent with their types: the library's inference for a
+ * value, STRING for a null, the given type for a `NewsqlSpannerParam`. A query runs in a single-use read-only transaction, a
  * DML statement in a read-write transaction of its own, and a schema change (`CREATE`, `ALTER`,
  * `DROP`, ...) through `updateSchema`, awaited until it is done. `transaction` is a read-write
  * transaction (a read-only one a strong snapshot), serializable whatever the options ask; Spanner
@@ -244,7 +246,10 @@ export class NewsqlSpanner
   }
 
   /**
-   * A statement of Spanner: the SQL, its named parameters, JSON rows and the timeout.
+   * A statement of Spanner: the SQL, its named parameters with their types, JSON rows and the
+   * timeout. The library infers the type of a value; a null or undefined value (sent as NULL) and
+   * an array of nothing but nulls have none, so they are sent as STRING (an ARRAY<STRING>) unless
+   * the value is a `NewsqlSpannerParam`, whose type is sent as it is.
    * @throws {DeveloperError} `leyyo.sql.spanner.positional-params` for an array of parameters.
    */
   private _statementOf(
@@ -253,6 +258,7 @@ export class NewsqlSpanner
   ): {
     sql: string;
     params?: Record<string, unknown>;
+    types?: Record<string, NewsqlSpannerType>;
     json: true;
     gaxOptions?: { timeout: number };
   } {
@@ -267,13 +273,29 @@ export class NewsqlSpanner
         },
       );
     }
-    const values = params as Readonly<Record<string, unknown>> | undefined;
-    return {
-      sql,
-      ...(values === undefined ? {} : { params: { ...values } }),
-      json: true,
-      ...this._gax(),
-    };
+    if (params === undefined) {
+      return { sql, json: true, ...this._gax() };
+    }
+    const values: Record<string, unknown> = {};
+    const types: Record<string, NewsqlSpannerType> = {};
+    for (const [key, value] of Object.entries(params)) {
+      if (value instanceof NewsqlSpannerParam) {
+        values[key] = value.value ?? null;
+        types[key] = value.type;
+      } else if (value === null || value === undefined) {
+        // A null says nothing of its type, and Spanner refuses a parameter without one.
+        values[key] = null;
+        types[key] = 'string';
+      } else if (Array.isArray(value) && value.every((i) => i === null || i === undefined)) {
+        // Nor does an empty array or one of nulls say the type of its items.
+        values[key] = value.map(() => null);
+        types[key] = { type: 'array', child: 'string' };
+      } else {
+        // The library infers the type of every other value.
+        values[key] = value;
+      }
+    }
+    return { sql, params: values, types, json: true, ...this._gax() };
   }
 
   /**
