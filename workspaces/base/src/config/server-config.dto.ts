@@ -1,4 +1,4 @@
-import { Field, Host, Port, Secret } from '@leyyo/core';
+import { Field, Host, Port, Sealed, Secret } from '@leyyo/core';
 import { SqlPoolConfig, type SqlServerOptions } from '@leyyo/sql';
 
 /**
@@ -9,15 +9,15 @@ import { SqlPoolConfig, type SqlServerOptions } from '@leyyo/sql';
  */
 export class NewsqlServerConfig implements SqlServerOptions {
   /** The host of the server. */
-  @Field('text') @Host() host!: string;
+  @Field('text') @Host() @Sealed() host!: string;
   /** The port; the driver's default port when missing. */
-  @Field('integer | undefined') @Port() port: number | undefined;
+  @Field('integer | undefined') @Port() @Sealed() port: number | undefined;
   /** The database. */
-  @Field('text') database!: string;
+  @Field('text') @Sealed() database!: string;
   /** The user. */
-  @Field('text') user!: string;
+  @Field('text') @Sealed() user!: string;
   /** The password; missing for a server without authentication. */
-  @Field('text | undefined') @Secret() password: string | undefined;
+  @Field('text | undefined') @Secret() @Sealed() password: string | undefined;
   /** The pool of connections. */
   @Field(SqlPoolConfig) pool!: SqlPoolConfig;
   /** How long opening a connection may take. */
@@ -25,5 +25,5 @@ export class NewsqlServerConfig implements SqlServerOptions {
   /** How long a statement may run. */
   @Field('integer | undefined') statementTimeoutMs: number | undefined;
   /** Whether the connection is encrypted. */
-  @Field('boolean | undefined') ssl: boolean | undefined;
+  @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
 }

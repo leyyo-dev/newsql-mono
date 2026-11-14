@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { config, envSource } from '@leyyo/core';
+import { config, envSource, packageGuard, registry, Sealed } from '@leyyo/core';
 import {
-  SqlConstraintError,
+  SqlDuplicateError,
   SqlDeadlockError,
   SqlUnavailableError,
   sqls,
@@ -12,6 +12,7 @@ import { SqlMysql } from '@leyyo/sql-mysql';
 import { NewsqlTidb, NewsqlTidbConfig } from '@leyyo/newsql-tidb';
 import '@leyyo/newsql-tidb/knex';
 import { knexes, SqlKnex, SqlKnexHost, sqlKnexTypes } from '@leyyo/sql-knex';
+import { attachHere, createHere } from './fixtures/attacher.ts';
 
 // Runs against a real server when NEWSQL_TIDB_HOST is set, with the other NEWSQL_TIDB_* keys of its
 // config; skipped otherwise.
@@ -90,7 +91,7 @@ describe('[3.2] error mapping', () => {
       [9001, SqlUnavailableError],
       [9005, SqlUnavailableError],
       [1213, SqlDeadlockError],
-      [1062, SqlConstraintError],
+      [1062, SqlDuplicateError],
     ];
     for (const [errno, cls] of cases) {
       expect(db.mapError(mysqlError(errno)), String(errno)).toBeInstanceOf(cls);
@@ -153,6 +154,44 @@ describe.skipIf(!isSet)('[3.4] transactions', () => {
       expect(runs).toBe(4);
     } finally {
       await db.close();
+    }
+  });
+});
+
+describe('[3.5] sealed fields', () => {
+  it('[3.5.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+    const sealed = registry
+      .decoratorsOf(NewsqlTidbConfig, { def: registry.get(Sealed) })
+      .map((e) => e.member)
+      .sort();
+    expect(sealed).toEqual(['database', 'host', 'password', 'port', 'ssl', 'user']);
+  });
+});
+
+describe('[3.6] only the application attaches', () => {
+  afterEach(() => {
+    sqls.$testReset();
+  });
+
+  it('[3.6.1] a connection created or attached by the code of another package is refused; the application may', () => {
+    packageGuard.register(
+      '@test/newsql-attacher',
+      new URL('./fixtures/attacher.ts', import.meta.url).href,
+    );
+    try {
+      expect(() => createHere('from-lib')).toThrow(
+        expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }),
+      );
+      sqls.$testReset();
+      expect(() =>
+        attachHere(NewsqlTidb.create('lent').configure({ host: 'db', database: 'd', user: 'u' })),
+      ).toThrow(expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }));
+      sqls.$testReset();
+      expect(
+        NewsqlTidb.create('own').configure({ host: 'db', database: 'd', user: 'u' }).attach().name,
+      ).toBe('own');
+    } finally {
+      packageGuard.$testReset('@test/newsql-attacher');
     }
   });
 });

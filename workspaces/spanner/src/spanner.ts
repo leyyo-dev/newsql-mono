@@ -3,8 +3,9 @@ import type { NewsqlBase } from '@leyyo/newsql';
 import {
   SqlAuthenticationError,
   SqlBase,
-  SqlConstraintError,
   SqlDeadlockError,
+  SqlDuplicateError,
+  SqlIntegrityError,
   SqlQueryError,
   SqlSetup,
   SqlUnavailableError,
@@ -45,7 +46,7 @@ const GRPC_CODES: Readonly<Record<number, SqlErrorClass>> = {
   1: SqlUnavailableError, // CANCELLED
   3: SqlQueryError, // INVALID_ARGUMENT
   4: SqlUnavailableError, // DEADLINE_EXCEEDED
-  6: SqlConstraintError, // ALREADY_EXISTS: a primary key or a unique index
+  6: SqlDuplicateError, // ALREADY_EXISTS: a primary key or a unique index
   7: SqlAuthenticationError, // PERMISSION_DENIED
   8: SqlUnavailableError, // RESOURCE_EXHAUSTED
   10: SqlDeadlockError, // ABORTED: a transaction to retry
@@ -53,7 +54,10 @@ const GRPC_CODES: Readonly<Record<number, SqlErrorClass>> = {
   16: SqlAuthenticationError, // UNAUTHENTICATED
 };
 
-/** FAILED_PRECONDITION and OUT_OF_RANGE: a constraint when the message names one. */
+/**
+ * FAILED_PRECONDITION and OUT_OF_RANGE: a failed integrity rule (not null, foreign key, check) when
+ * the message names one.
+ */
 const CONSTRAINT_MESSAGES = [/null value/i, /foreign key/i, /check constraint/i];
 
 /** Where Spanner names the constraint in its message. */
@@ -303,7 +307,7 @@ export class NewsqlSpanner
         : undefined;
     const message = e instanceof Error ? e.message : '';
     if (code === 9 || code === 11) {
-      return CONSTRAINT_MESSAGES.some((i) => i.test(message)) ? SqlConstraintError : SqlQueryError;
+      return CONSTRAINT_MESSAGES.some((i) => i.test(message)) ? SqlIntegrityError : SqlQueryError;
     }
     if (code !== undefined && GRPC_CODES[code] !== undefined) {
       return GRPC_CODES[code];
@@ -315,7 +319,7 @@ export class NewsqlSpanner
   }
 
   protected override constraintOf(e: unknown): string | undefined {
-    if (!(e instanceof Error) || this.errorClassOf(e) !== SqlConstraintError) {
+    if (!(e instanceof Error) || !this.isConstraintFailure(e)) {
       return undefined;
     }
     for (const pattern of CONSTRAINT_NAMES) {

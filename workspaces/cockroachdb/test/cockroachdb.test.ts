@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { config, envSource } from '@leyyo/core';
+import { config, envSource, packageGuard, registry, Sealed } from '@leyyo/core';
 import {
-  SqlConstraintError,
+  SqlDuplicateError,
   SqlDeadlockError,
   SqlQueryError,
   SqlUnavailableError,
@@ -13,6 +13,7 @@ import { SqlPostgres } from '@leyyo/sql-postgres';
 import { NewsqlCockroachdb, NewsqlCockroachdbConfig } from '@leyyo/newsql-cockroachdb';
 import '@leyyo/newsql-cockroachdb/knex';
 import { knexes, SqlKnex, SqlKnexHost, sqlKnexTypes } from '@leyyo/sql-knex';
+import { attachHere, createHere } from './fixtures/attacher.ts';
 
 // Runs against a real server when NEWSQL_COCKROACHDB_HOST is set, with the other NEWSQL_COCKROACHDB_* keys of
 // its config; skipped otherwise.
@@ -88,7 +89,7 @@ describe('[3.2] error mapping', () => {
       ['40001', SqlDeadlockError],
       ['40003', SqlUnavailableError],
       ['58C01', SqlUnavailableError],
-      ['23505', SqlConstraintError],
+      ['23505', SqlDuplicateError],
       ['42P01', SqlQueryError],
     ];
     for (const [code, cls] of cases) {
@@ -154,5 +155,46 @@ describe('[3.4] transaction retries', () => {
     runs = 0;
     await expect(db.transaction(work, { retries: 1 })).rejects.toThrow(SqlDeadlockError);
     expect(runs).toBe(2);
+  });
+});
+
+describe('[3.5] sealed fields', () => {
+  it('[3.5.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+    const sealed = registry
+      .decoratorsOf(NewsqlCockroachdbConfig, { def: registry.get(Sealed) })
+      .map((e) => e.member)
+      .sort();
+    expect(sealed).toEqual(['database', 'host', 'password', 'port', 'ssl', 'user']);
+  });
+});
+
+describe('[3.6] only the application attaches', () => {
+  afterEach(() => {
+    sqls.$testReset();
+  });
+
+  it('[3.6.1] a connection created or attached by the code of another package is refused; the application may', () => {
+    packageGuard.register(
+      '@test/newsql-attacher',
+      new URL('./fixtures/attacher.ts', import.meta.url).href,
+    );
+    try {
+      expect(() => createHere('from-lib')).toThrow(
+        expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }),
+      );
+      sqls.$testReset();
+      expect(() =>
+        attachHere(
+          NewsqlCockroachdb.create('lent').configure({ host: 'db', database: 'd', user: 'u' }),
+        ),
+      ).toThrow(expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }));
+      sqls.$testReset();
+      expect(
+        NewsqlCockroachdb.create('own').configure({ host: 'db', database: 'd', user: 'u' }).attach()
+          .name,
+      ).toBe('own');
+    } finally {
+      packageGuard.$testReset('@test/newsql-attacher');
+    }
   });
 });

@@ -3,4 +3,8 @@
 // Symbol.metadata polyfill the decorators of the package need.
 import { packageGuard } from '@leyyo/core';
 
-packageGuard.register('@leyyo/newsql-cockroachdb');
+// The setup extends the setup of the driver it is built on and overrides attach(), so the frames of
+// those packages belong to this one when the guard of the pool looks for the caller.
+packageGuard.register('@leyyo/newsql-cockroachdb', import.meta.url, {
+  buildsOn: ['@leyyo/sql-postgres', '@leyyo/sql'],
+});

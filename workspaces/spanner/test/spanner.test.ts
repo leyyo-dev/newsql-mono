@@ -1,16 +1,18 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DeveloperError } from '@leyyo/core';
+import { DeveloperError, packageGuard, registry, Sealed } from '@leyyo/core';
 import {
   SqlAuthenticationError,
-  SqlConstraintError,
   SqlDatabaseError,
   SqlDeadlockError,
+  SqlDuplicateError,
+  SqlIntegrityError,
   SqlQueryError,
   SqlUnavailableError,
   sqls,
 } from '@leyyo/sql';
 import { sqlSuite } from '@leyyo/sql/testing';
-import { NewsqlSpanner, spanner } from '@leyyo/newsql-spanner';
+import { NewsqlSpanner, NewsqlSpannerConfig, spanner } from '@leyyo/newsql-spanner';
+import { attachHere, createHere } from './fixtures/attacher.ts';
 
 // Runs against the emulator when SPANNER_EMULATOR_HOST is set (host:port, read by the library
 // itself); the suite creates the instance and the database it needs. Skipped otherwise.
@@ -50,6 +52,9 @@ async function prepare(): Promise<void> {
   }
 }
 
+/** The marker of a null name in the statements of the suite; see its `insert`. */
+const NULL_NAME = '<null>';
+
 describe.skipIf(emulator === undefined)('[2] Spanner emulator', () => {
   beforeAll(prepare, 60_000);
 
@@ -62,10 +67,15 @@ describe.skipIf(emulator === undefined)('[2] Spanner emulator', () => {
       create: (t) =>
         `CREATE TABLE ${t} (id INT64 NOT NULL, name STRING(100) NOT NULL) PRIMARY KEY (id)`,
       drop: (t) => `DROP TABLE ${t}`,
-      insert: (t) => `INSERT INTO ${t} (id, name) VALUES (@id, @name)`,
+      // Spanner refuses an untyped NULL parameter (INVALID_ARGUMENT: "Type code must be
+      // specified") and the driver passes no parameter types, so a null name travels as a marker
+      // that NULLIF turns into a STRING NULL; the NOT NULL column then refuses it as a database
+      // would ([2.2.4]).
+      insert: (t) => `INSERT INTO ${t} (id, name) VALUES (@id, NULLIF(@name, '${NULL_NAME}'))`,
       selectAll: (t) => `SELECT id, name FROM ${t} ORDER BY id`,
       rename: (t) => `UPDATE ${t} SET name = @name WHERE id = @id`,
-      params: (id, name) => ({ id, name }),
+      // The suite passes null for [2.2.4], though the type says string.
+      params: (id, name: string | null) => ({ id, name: name ?? NULL_NAME }),
       readOnly: 'refuses-writes',
     },
   });
@@ -105,7 +115,7 @@ describe('[3.2] error mapping', () => {
   it('[3.2.1] maps gRPC status codes', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const cases: [number, unknown][] = [
-      [6, SqlConstraintError],
+      [6, SqlDuplicateError],
       [10, SqlDeadlockError],
       [3, SqlQueryError],
       [14, SqlUnavailableError],
@@ -122,11 +132,11 @@ describe('[3.2] error mapping', () => {
   it('[3.2.2] a failed precondition is a constraint only when the message names one', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const fk = db.mapError(grpcError(9, 'Foreign key constraint `fk_order` is violated'));
-    expect(fk).toBeInstanceOf(SqlConstraintError);
+    expect(fk).toBeInstanceOf(SqlIntegrityError);
     expect(fk.params).toMatchObject({ constraint: 'fk_order' });
     expect(
       db.mapError(grpcError(9, 'Cannot specify a null value for column: name')),
-    ).toBeInstanceOf(SqlConstraintError);
+    ).toBeInstanceOf(SqlIntegrityError);
     expect(db.mapError(grpcError(9, 'Schema change failed'))).toBeInstanceOf(SqlQueryError);
     const unique = db.mapError(
       grpcError(6, 'Unique index violation on index uq_name at index key'),
@@ -139,6 +149,25 @@ describe('[3.2] error mapping', () => {
     expect(db.mapError(new Error('Could not load the default credentials.'))).toBeInstanceOf(
       SqlAuthenticationError,
     );
+  });
+
+  it('[3.2.4] a taken key is SqlDuplicateError, a failed null, foreign key or check rule SqlIntegrityError, both with the constraint', () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const unique = db.mapError(
+      grpcError(6, 'Unique index violation on index uq_name at index key'),
+    );
+    expect(unique).toBeInstanceOf(SqlDuplicateError);
+    expect(unique.params).toMatchObject({ constraint: 'uq_name' });
+    const check = db.mapError(grpcError(11, 'Check constraint `ck_qty` is violated for key'));
+    expect(check).toBeInstanceOf(SqlIntegrityError);
+    expect(check.params).toMatchObject({ constraint: 'ck_qty' });
+    const missing = db.mapError(grpcError(9, 'Cannot specify a null value for column: name'));
+    expect(missing).toBeInstanceOf(SqlIntegrityError);
+    expect(missing.params).not.toHaveProperty('constraint');
+    // A query error names no constraint, even when its message looks like one.
+    expect(
+      db.mapError(grpcError(3, 'check constraint `ck_qty` is malformed')).params,
+    ).not.toHaveProperty('constraint');
   });
 });
 
@@ -228,5 +257,43 @@ describe('[3.3] transactions', () => {
     await expect(
       internals.run.call(db, native, 'CREATE TABLE t (id INT64) PRIMARY KEY (id)'),
     ).rejects.toThrow(SqlUnavailableError);
+  });
+});
+
+describe('[3.4] sealed fields', () => {
+  it('[3.4.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+    const sealed = registry
+      .decoratorsOf(NewsqlSpannerConfig, { def: registry.get(Sealed) })
+      .map((e) => e.member)
+      .sort();
+    expect(sealed).toEqual(['database', 'instance', 'projectId']);
+  });
+});
+
+describe('[3.5] only the application attaches', () => {
+  afterEach(() => {
+    sqls.$testReset();
+  });
+
+  it('[3.5.1] a connection created or attached by the code of another package is refused; the application may', () => {
+    packageGuard.register(
+      '@test/newsql-attacher',
+      new URL('./fixtures/attacher.ts', import.meta.url).href,
+    );
+    try {
+      expect(() => createHere('from-lib')).toThrow(
+        expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }),
+      );
+      sqls.$testReset();
+      expect(() =>
+        attachHere(NewsqlSpanner.create('lent').configure({ instance: 'i', database: 'd' })),
+      ).toThrow(expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }));
+      sqls.$testReset();
+      expect(
+        NewsqlSpanner.create('own').configure({ instance: 'i', database: 'd' }).attach().name,
+      ).toBe('own');
+    } finally {
+      packageGuard.$testReset('@test/newsql-attacher');
+    }
   });
 });

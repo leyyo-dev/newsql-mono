@@ -1,4 +1,4 @@
-import { Alias, Config, Field } from '@leyyo/core';
+import { Alias, Config, Field, Sealed } from '@leyyo/core';
 
 /** The FQN of `NewsqlSpannerConfig`, its token in `.configure(...)`. */
 export const NEWSQL_SPANNER_CONFIG = 'leyyo.newsql.spanner.NewsqlSpannerConfig';
@@ -23,11 +23,11 @@ export interface NewsqlSpannerOptions {
 @Config(NEWSQL_SPANNER_CONFIG, { prefix: 'NEWSQL_SPANNER', onDemand: true })
 export class NewsqlSpannerConfig implements NewsqlSpannerOptions {
   /** `NEWSQL_SPANNER_PROJECT_ID`, or `GOOGLE_CLOUD_PROJECT`. */
-  @Field('text | undefined') @Alias('GOOGLE_CLOUD_PROJECT') projectId: string | undefined;
+  @Field('text | undefined') @Alias('GOOGLE_CLOUD_PROJECT') @Sealed() projectId: string | undefined;
   /** `NEWSQL_SPANNER_INSTANCE`. */
-  @Field('text') instance!: string;
+  @Field('text') @Sealed() instance!: string;
   /** `NEWSQL_SPANNER_DATABASE`. */
-  @Field('text') database!: string;
+  @Field('text') @Sealed() database!: string;
   /** `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`. */
   @Field('integer | undefined') statementTimeoutMs: number | undefined;
 }

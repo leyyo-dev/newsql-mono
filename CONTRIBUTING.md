@@ -36,6 +36,10 @@ standard TC39 decorators, `@leyyo/core` imported first.
   `NEWSQL_{DRIVER}_CONFIG`. One that speaks another database's protocol extends that driver of
   sql-mono (`SqlPostgres`, `SqlMysql`) and keeps a `tech` of its own; its config is its own, with
   no aliases and no fallback to `SQL_*`, which name another server (`dsr.5.7`).
+- The fields of a config class that say where and as whom a driver connects (host, port,
+  database, user, password, TLS; Spanner's project and instance) are `@Sealed()` (`dsr.9.1`):
+  they never change while running; only the pool and the timeouts stay open. Each driver's test
+  lists its sealed fields.
 - A driver maps the errors of its database to the error classes of `@leyyo/sql` in
   `errorClassOf`; one that extends another driver adds its database's own codes and leaves the
   rest to the parent. A transaction the database asks to retry is `SqlDeadlockError`.
@@ -45,7 +49,11 @@ standard TC39 decorators, `@leyyo/core` imported first.
   leyyo/common-mono): a driver adds no code for them; secrets are the `@Secret()` fields of its
   config, which `NewsqlServerConfig` marks.
 - Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
-  `index.ts`.
+  `index.ts`, with `import.meta.url`, so only the application attaches its connections. A driver
+  built on a driver of sql-mono declares the packages its setup extends:
+  `buildsOn: ['@leyyo/sql-postgres', '@leyyo/sql']` (TiDB: `@leyyo/sql-mysql`); `@leyyo/sql` is
+  there because the setup overrides `attach()`. Each driver's test has a fixture package that is
+  refused when it creates or attaches a connection.
 
 ## Tests
 

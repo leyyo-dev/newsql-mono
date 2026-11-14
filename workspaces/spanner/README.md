@@ -78,8 +78,9 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
   a conflict of the transaction). `batch` is
   `batchUpdate`, `stream` is `runStream`.
 - `native` is the client's `Database`; mutations and stale reads go through it.
-- Errors by gRPC status: `ALREADY_EXISTS` and the constraint messages of `FAILED_PRECONDITION`
-  are `SqlConstraintError`, `ABORTED` is `SqlDeadlockError`, `INVALID_ARGUMENT` is
+- Errors by gRPC status: `ALREADY_EXISTS` (a primary key or a unique index) is
+  `SqlDuplicateError`, the null, foreign key and check messages of `FAILED_PRECONDITION` are
+  `SqlIntegrityError`, `ABORTED` is `SqlDeadlockError`, `INVALID_ARGUMENT` is
   `SqlQueryError`, `UNAVAILABLE` and `DEADLINE_EXCEEDED` are `SqlUnavailableError`, missing or
   refused credentials are `SqlAuthenticationError`.
 - With `SPANNER_EMULATOR_HOST` set the client library itself connects to the emulator.

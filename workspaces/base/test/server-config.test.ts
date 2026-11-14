@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Config, config, ConfigLoadError, type ConfigSource } from '@leyyo/core';
+import { Config, config, ConfigLoadError, type ConfigSource, registry, Sealed } from '@leyyo/core';
 import { NewsqlServerConfig } from '@leyyo/newsql';
 
 /** A driver's config, as each NewSQL driver declares its own. */
@@ -42,5 +42,15 @@ describe('[2.1] server config', () => {
   it("[2.1.2] has no aliases: the protocol library's variables name another server", () => {
     config.load({ sources: [env({ PGHOST: 'other.local', PGDATABASE: 'x', PGUSER: 'x' })] });
     expect(() => config.get(TestConfig)).toThrow(ConfigLoadError);
+  });
+});
+
+describe('[2.2] sealed fields', () => {
+  it('[2.2.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+    const sealed = registry
+      .decoratorsOf(NewsqlServerConfig, { def: registry.get(Sealed) })
+      .map((e) => e.member)
+      .sort();
+    expect(sealed).toEqual(['database', 'host', 'password', 'port', 'ssl', 'user']);
   });
 });
