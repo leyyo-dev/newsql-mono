@@ -141,3 +141,92 @@ describe('[3.2] error mapping', () => {
     );
   });
 });
+
+/**
+ * A connection that runs transactions without a server: its native client and begin are stubs.
+ */
+const offline = <T extends object>(db: T): T =>
+  Object.assign(db, {
+    _native: {},
+    begin: () =>
+      Promise.resolve({
+        run: () => Promise.resolve({ rows: [], affected: 0 }),
+        commit: () => Promise.resolve(),
+        rollback: () => Promise.resolve(),
+      }),
+  });
+
+/** The protected methods of the driver the tests call with a native client of their own. */
+interface Internals {
+  _timeoutMs: number | undefined;
+  run(native: unknown, sql: string, params?: unknown): Promise<unknown>;
+  begin(native: unknown, options: object): Promise<unknown>;
+}
+
+describe('[3.3] transactions', () => {
+  afterEach(() => {
+    sqls.$testReset();
+  });
+
+  it('[3.3.1] a conflict runs the work once by default; retries runs it again', async () => {
+    const db = offline(NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach());
+    let runs = 0;
+    const work = (): Promise<never> => {
+      runs++;
+      return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
+    };
+    await expect(db.transaction(work)).rejects.toThrow(SqlDeadlockError);
+    expect(runs).toBe(1);
+    runs = 0;
+    await expect(db.transaction(work, { retries: 1 })).rejects.toThrow(SqlDeadlockError);
+    expect(runs).toBe(2);
+  });
+
+  it('[3.3.2] an ABORTED the work throws itself is no conflict and never runs it again', async () => {
+    const db = offline(NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach());
+    let runs = 0;
+    const failed = await db
+      .transaction(
+        () => {
+          runs++;
+          // ABORTED of another Google client inside the work.
+          return Promise.reject(Object.assign(new Error('other client aborted'), { code: 10 }));
+        },
+        { retries: 3 },
+      )
+      .catch((e: unknown) => e);
+    expect(runs).toBe(1);
+    expect(failed).not.toBeInstanceOf(SqlDeadlockError);
+  });
+
+  it('[3.3.3] a transaction whose begin fails is ended, so its session goes back', async () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const tx = {
+      begin: vi.fn(() => Promise.reject(new Error('begin failed'))),
+      end: vi.fn(),
+    };
+    const native = { getTransaction: () => Promise.resolve([tx]) };
+    const internals = db as unknown as Internals;
+    await expect(internals.begin.call(db, native, {})).rejects.toThrow('begin failed');
+    expect(tx.end).toHaveBeenCalledTimes(1);
+  });
+
+  it('[3.3.4] the statement timeout bounds the retries of a DML and the wait for a schema change', async () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const internals = db as unknown as Internals;
+    internals._timeoutMs = 50;
+    const runTransactionAsync = vi.fn<(options: object, work: unknown) => Promise<unknown>>(() =>
+      Promise.resolve({ rows: [], affected: 1 }),
+    );
+    const native = {
+      runTransactionAsync,
+      // A schema change that never ends.
+      updateSchema: () => Promise.resolve([{ promise: () => new Promise(() => undefined) }]),
+    };
+    await internals.run.call(db, native, 'UPDATE t SET a = 1 WHERE id = 1');
+    expect(runTransactionAsync.mock.calls[0]?.[0]).toEqual({ timeout: 50 });
+    await expect(
+      internals.run.call(db, native, 'CREATE TABLE t (id INT64) PRIMARY KEY (id)'),
+    ).rejects.toThrow(SqlUnavailableError);
+  });
+});

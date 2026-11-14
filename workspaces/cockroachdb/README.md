@@ -66,7 +66,7 @@ const reports = NewsqlCockroachdb.create('reports')
   a statement whose result is unknown because the connection broke (`40003`) is
   `SqlUnavailableError`. The other codes are mapped as in `@leyyo/sql-postgres`.
 - Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`.
-- `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs its work again up to 3 times after a `SqlDeadlockError` (`retries` of its options changes it).
+- `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs once by default; `retries` of its options runs the work again that many times after a `SqlDeadlockError`, so give it only for work that is safe to run twice (idempotent: no calls, mails or other side effects outside the database).
 - **Knex.** `import '@leyyo/newsql-cockroachdb/knex'` registers the `cockroachdb` type of `@leyyo/sql-knex`:
   `SqlKnex.create().configure('cockroachdb').attach()`.
 

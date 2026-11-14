@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/newsql-spanner",
-  "version": "4.1.10",
+  "version": "4.1.11",
   "description": "The Google Cloud Spanner driver of the Leyyo SQL base, on @google-cloud/spanner",
   "keywords": [
     "leyyo",
@@ -58,12 +58,12 @@
   },
   "peerDependencies": {
     "@leyyo/core": "^4.1.207",
-    "@leyyo/sql": "^4.1.30",
+    "@leyyo/sql": "^4.1.32",
     "@leyyo/newsql": "^4.1.1"
   },
   "devDependencies": {
     "@leyyo/core": "^4.1.207",
-    "@leyyo/sql": "^4.1.30",
+    "@leyyo/sql": "^4.1.32",
     "@leyyo/newsql": "*"
   },
   "dependencies": {

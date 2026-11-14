@@ -79,7 +79,10 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
   CockroachDB `40001`, YugabyteDB `40001` and its `XX000` DocDB conflicts, TiDB 9007, 8022, 8002,
   8027, 8028, Spanner `ABORTED`. A node, tablet, PD or TiKV that cannot answer is
   `SqlUnavailableError`.
-- The retry itself belongs to transactions, which `@leyyo/sql` does not have yet (its `todo.md`).
+- The retry itself belongs to `transaction` of `@leyyo/sql`: once by default, like every SQL driver;
+  `retries` of its options runs the work again, which must then be idempotent (a retry repeats its
+  side effects). An outcome that is not known (an expired transaction, an ambiguous commit) is never
+  `SqlDeadlockError`.
 - Knex: `import '@leyyo/newsql-cockroachdb/knex'` (and `-yugabytedb`, `-tidb`) registers the type in
   `sqlKnexTypes` of `@leyyo/sql-knex` (4.1.12 and later): `cockroachdb` on knex's `cockroachdb`
   client, `yugabytedb` on `pg`, `tidb` on `mysql2`, each on the connection's own pool.

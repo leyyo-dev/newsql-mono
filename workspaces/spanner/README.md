@@ -67,9 +67,15 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
 - `execute` runs a query in a single-use read-only transaction, a DML statement (`INSERT`,
   `UPDATE`, `DELETE`, with `THEN RETURN` too) in a read-write transaction of its own, and a schema
   change (`CREATE`, `ALTER`, `DROP`, ...) through `updateSchema`, waiting until it is done.
+  `statementTimeoutMs` bounds a statement, the retries of the library for a DML statement's own
+  transaction (an hour without it) and the wait for a schema change (`SqlUnavailableError` when it
+  takes longer; the change itself goes on).
 - `transaction(work)` is a read-write transaction of Spanner (`getTransaction`), a read-only one
   (`isReadOnly`) a strong snapshot; Spanner is serializable whatever `isolation` asks. A
-  transaction Spanner aborts for a conflict (`ABORTED`) runs again up to 3 times. `batch` is
+  transaction Spanner aborts for a conflict (`ABORTED`) runs once by default; `retries` of its
+  options runs the work again, only for work that is safe to run twice (idempotent). An error the
+  work throws itself is never mapped by its gRPC code (an `ABORTED` of another Google client is not
+  a conflict of the transaction). `batch` is
   `batchUpdate`, `stream` is `runStream`.
 - `native` is the client's `Database`; mutations and stale reads go through it.
 - Errors by gRPC status: `ALREADY_EXISTS` and the constraint messages of `FAILED_PRECONDITION`

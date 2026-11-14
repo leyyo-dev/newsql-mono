@@ -132,7 +132,7 @@ describe.skipIf(!isSet)('[3.4] transactions', () => {
     sqls.$testReset();
   });
 
-  it('[3.4.1] serializable is refused; a conflict runs the work again 3 times by default', async () => {
+  it('[3.4.1] serializable is refused; a conflict runs the work once by default, retries again', async () => {
     const db = NewsqlTidb.create('tx-check').configure(config.get(NewsqlTidbConfig)).attach();
     await db.connect();
     try {
@@ -141,13 +141,15 @@ describe.skipIf(!isSet)('[3.4] transactions', () => {
         .catch((e: unknown) => e);
       expect((refused as { code?: string }).code).toBe('leyyo.sql.unsupported-transaction');
       let runs = 0;
-      const failed = await db
-        .transaction(() => {
-          runs++;
-          return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
-        })
-        .catch((e: unknown) => e);
+      const work = (): Promise<never> => {
+        runs++;
+        return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
+      };
+      const failed = await db.transaction(work).catch((e: unknown) => e);
       expect(failed).toBeInstanceOf(SqlDeadlockError);
+      expect(runs).toBe(1);
+      runs = 0;
+      await db.transaction(work, { retries: 3 }).catch((e: unknown) => e);
       expect(runs).toBe(4);
     } finally {
       await db.close();

@@ -37,6 +37,8 @@ connections of `@leyyo/sql` (`sqls`, `@InjectSql`).
   `_USER`, `_PASSWORD`, `_POOL_*`, the timeouts, `_SSL`), which each driver's config class extends
   under its own `@Config`. It has no aliases: the variables of the protocol's library (`PGHOST`,
   ...) name another server.
+- `newsqlPorts.withDefault(options, library, port)`: the options with the database's default port
+  when neither they nor `.native(...)` give one; the drivers on a host open with it.
 
 ## Hooks
 

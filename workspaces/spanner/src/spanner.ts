@@ -1,4 +1,4 @@
-import { DeveloperError } from '@leyyo/core';
+import { BaseError, DeveloperError } from '@leyyo/core';
 import type { NewsqlBase } from '@leyyo/newsql';
 import {
   SqlAuthenticationError,
@@ -13,6 +13,7 @@ import {
   type SqlParams,
   type SqlResult,
   type SqlSettings,
+  type SqlTransaction,
   type SqlTransactionOptions,
 } from '@leyyo/sql';
 import { Spanner, type Database, type SpannerOptions } from '@google-cloud/spanner';
@@ -73,8 +74,10 @@ const CREDENTIAL_MESSAGES = [/default credentials/i, /unable to detect a project
  * DML statement in a read-write transaction of its own, and a schema change (`CREATE`, `ALTER`,
  * `DROP`, ...) through `updateSchema`, awaited until it is done. `transaction` is a read-write
  * transaction (a read-only one a strong snapshot), serializable whatever the options ask; Spanner
- * aborts one that conflicts (`SqlDeadlockError`), and it runs again up to 3 times. A batch is
- * `batchUpdate`, a stream `runStream`.
+ * aborts one that conflicts (`SqlDeadlockError`), which runs again only when the `retries` of its
+ * options say so, for work that is safe to run twice (idempotent). A batch is `batchUpdate`, a
+ * stream `runStream`. The statement timeout bounds a statement, the retries of a DML statement's
+ * own transaction and the wait for a schema change.
  */
 export class NewsqlSpanner
   extends SqlBase<Database, NewsqlSpannerOptions>
@@ -82,9 +85,9 @@ export class NewsqlSpanner
 {
   /** Spanner has no host and no port. */
   readonly defaultPort: undefined = undefined;
-  /** Spanner aborts a conflicting transaction for the client to run it again. */
-  protected override readonly transactionRetries: number = 3;
   private readonly _library: SpannerOptions;
+  /** The errors the work of a transaction threw itself; never mapped by their gRPC code. */
+  private readonly _workErrors = new WeakSet<object>();
   private _timeoutMs: number | undefined;
   private _spanner: Spanner | undefined;
 
@@ -139,11 +142,13 @@ export class NewsqlSpanner
     const word = this._firstWordOf(sql);
     if (DDL.has(word)) {
       const [operation] = await native.updateSchema(sql);
-      await operation.promise();
+      await this._bounded(operation.promise());
       return { rows: [], affected: 0 };
     }
     if (DML.has(word)) {
-      return native.runTransactionAsync(async (tx) => {
+      // The library runs an aborted transaction again until its timeout, an hour by default.
+      const timeout = this._timeoutMs;
+      return native.runTransactionAsync(timeout === undefined ? {} : { timeout }, async (tx) => {
         // An explicit begin gives the transaction its id before the statement runs, so a failed
         // statement can be rolled back. With the default inline begin the server keeps the
         // transaction of a failed first statement until it expires, and its locks with it.
@@ -185,7 +190,13 @@ export class NewsqlSpanner
       };
     }
     const [tx] = await native.getTransaction();
-    await tx.begin();
+    try {
+      await tx.begin();
+    } catch (e) {
+      // A transaction that never began still holds its session; ending it gives it back.
+      tx.end();
+      throw e;
+    }
     return {
       run: async (sql, params) => {
         const [rows, stats] = await tx.run(this._statementOf(sql, params));
@@ -261,7 +272,31 @@ export class NewsqlSpanner
     };
   }
 
+  /**
+   * Runs `work` in a transaction; see `SqlBase.transaction`. An error the work throws itself (not
+   * one of `tx`, which is mapped already) is never taken for Spanner's by its gRPC code: an
+   * ABORTED of another Google client is not a conflict of this transaction.
+   */
+  override transaction<T>(
+    work: (tx: SqlTransaction) => Promise<T>,
+    options?: SqlTransactionOptions,
+  ): Promise<T> {
+    return super.transaction(async (tx) => {
+      try {
+        return await work(tx);
+      } catch (e) {
+        if (typeof e === 'object' && e !== null && !(e instanceof BaseError)) {
+          this._workErrors.add(e);
+        }
+        throw e;
+      }
+    }, options);
+  }
+
   protected errorClassOf(e: unknown): SqlErrorClass | undefined {
+    if (typeof e === 'object' && e !== null && this._workErrors.has(e)) {
+      return undefined;
+    }
     const code =
       typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'number'
         ? e.code
@@ -290,6 +325,28 @@ export class NewsqlSpanner
       }
     }
     return undefined;
+  }
+
+  /**
+   * Waits for a long-running operation within the statement timeout, when the options give one.
+   * @throws {SqlUnavailableError} when it takes longer; the operation itself goes on.
+   */
+  private async _bounded<T>(done: Promise<T>): Promise<T> {
+    const timeout = this._timeoutMs;
+    if (timeout === undefined) {
+      return done;
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new SqlUnavailableError({ database: this.name, op: 'schema-change' }));
+      }, timeout);
+    });
+    try {
+      return await Promise.race([done, late]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** The call options of a statement: its timeout, when the options give one. */

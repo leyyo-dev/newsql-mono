@@ -1,4 +1,4 @@
-import type { NewsqlBase } from '@leyyo/newsql';
+import { newsqlPorts, type NewsqlBase } from '@leyyo/newsql';
 import {
   SqlDeadlockError,
   SqlUnavailableError,
@@ -58,11 +58,6 @@ export class NewsqlTidb extends SqlMysql implements NewsqlBase<Pool, NewsqlTidbO
   override readonly tech: string = 'tidb';
   /** The port of TiDB when the options give none. */
   readonly defaultPort: number = DEFAULT_PORT;
-  /**
-   * TiDB aborts a transaction that conflicts with another and asks the client to run it again
-   * (`SqlDeadlockError`): `transaction` runs the work again up to 3 times unless its options say.
-   */
-  protected override readonly transactionRetries: number = 3;
 
   /**
    * TiDB has read committed and repeatable read (snapshot isolation): read uncommitted runs as read
@@ -106,9 +101,7 @@ export class NewsqlTidb extends SqlMysql implements NewsqlBase<Pool, NewsqlTidbO
 
   /** Opens with the default port when neither the options nor `.native(...)` give one. */
   protected override open(options: NewsqlTidbOptions): Promise<Pool> {
-    const library = this.$leyyo.library as PoolOptions | undefined;
-    const hasPort = options.port !== undefined || library?.port !== undefined;
-    return super.open(hasPort ? options : { ...options, port: DEFAULT_PORT });
+    return super.open(newsqlPorts.withDefault(options, this.$leyyo.library, DEFAULT_PORT));
   }
 
   protected override errorClassOf(e: unknown): SqlErrorClass | undefined {

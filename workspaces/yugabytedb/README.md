@@ -66,10 +66,12 @@ const reports = NewsqlYugabytedb.create('reports')
   `@InjectSql(NewsqlYugabytedb, 'main')`; `sqls.get(SqlPostgres, 'main')` finds it too.
 - A transaction YugabyteDB asks to retry is `SqlDeadlockError`: `40001`, and the DocDB errors some
   versions report as `XX000` ("Restart read required", "Try again", a conflict with another
-  transaction). A tablet without a leader is `SqlUnavailableError`.
+  transaction). An outcome that is not known (an expired transaction, an ambiguous commit) is
+  never `SqlDeadlockError`, so it is never run again. A tablet without a leader is
+  `SqlUnavailableError`.
 - Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`. One host per connection;
   YugabyteDB's smart driver (load balancing over the nodes) is not used.
-- `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs its work again up to 3 times after a `SqlDeadlockError` (`retries` of its options changes it).
+- `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs once by default; `retries` of its options runs the work again that many times after a `SqlDeadlockError`, so give it only for work that is safe to run twice (idempotent: no calls, mails or other side effects outside the database).
 - **Knex.** `import '@leyyo/newsql-yugabytedb/knex'` registers the `yugabytedb` type of `@leyyo/sql-knex`:
   `SqlKnex.create().configure('yugabytedb').attach()`.
 

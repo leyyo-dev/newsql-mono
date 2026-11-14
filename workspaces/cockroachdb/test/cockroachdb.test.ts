@@ -122,3 +122,37 @@ describe('[3.3] knex', () => {
     expect(rows).toBeDefined();
   });
 });
+
+/**
+ * A connection that runs transactions without a server: its native client and begin are stubs.
+ */
+const offline = <T extends object>(db: T): T =>
+  Object.assign(db, {
+    _native: {},
+    begin: () =>
+      Promise.resolve({
+        run: () => Promise.resolve({ rows: [], affected: 0 }),
+        commit: () => Promise.resolve(),
+        rollback: () => Promise.resolve(),
+      }),
+  });
+
+describe('[3.4] transaction retries', () => {
+  afterEach(() => {
+    sqls.$testReset();
+  });
+
+  it('[3.4.1] a conflict runs the work once by default; retries runs it again', async () => {
+    const db = offline(NewsqlCockroachdb.create().configure(SQL).attach());
+    let runs = 0;
+    const work = (): Promise<never> => {
+      runs++;
+      return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
+    };
+    await expect(db.transaction(work)).rejects.toThrow(SqlDeadlockError);
+    expect(runs).toBe(1);
+    runs = 0;
+    await expect(db.transaction(work, { retries: 1 })).rejects.toThrow(SqlDeadlockError);
+    expect(runs).toBe(2);
+  });
+});

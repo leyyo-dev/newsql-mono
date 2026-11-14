@@ -1,4 +1,4 @@
-import type { NewsqlBase } from '@leyyo/newsql';
+import { newsqlPorts, type NewsqlBase } from '@leyyo/newsql';
 import {
   SqlDeadlockError,
   SqlUnavailableError,
@@ -21,14 +21,22 @@ const DEFAULT_PORT = 5433;
 
 /**
  * Messages of DocDB errors that YSQL reports as an internal error (`XX000`) in some versions;
- * the same conditions are `40001` in newer ones.
+ * the same conditions are `40001` in newer ones. Each says that nothing was written, so the work
+ * may run again.
  */
 const RETRY_MESSAGES = [
   /restart read required/i,
   /try again/i,
   /conflicts with (higher priority|committed) transaction/i,
-  /transaction\b.*\b(aborted|expired)\b/i,
+  /transaction\b.*\baborted\b/i,
 ];
+
+/**
+ * Messages of an outcome that is not known: the transaction expired, or its commit may have been
+ * applied. Running the work again could write it twice, so they are never retried, whatever else
+ * the message says.
+ */
+const AMBIGUOUS_MESSAGES = [/expired/i, /ambiguous/i, /unknown\b.*\bstatus/i, /timed out/i];
 
 /** Messages of DocDB errors for a tablet server or leader that cannot answer. */
 const UNAVAILABLE_MESSAGES = [
@@ -63,11 +71,6 @@ export class NewsqlYugabytedb
   override readonly tech: string = 'yugabytedb';
   /** The port of YugabyteDB when the options give none. */
   readonly defaultPort: number = DEFAULT_PORT;
-  /**
-   * YugabyteDB aborts a transaction that conflicts with another and asks the client to run it again
-   * (`SqlDeadlockError`): `transaction` runs the work again up to 3 times unless its options say.
-   */
-  protected override readonly transactionRetries: number = 3;
 
   /** The setup of a YugabyteDB database. */
   static override create(name?: string): NewsqlYugabytedbSetup {
@@ -88,15 +91,14 @@ export class NewsqlYugabytedb
 
   /** Opens with the default port when neither the options nor `.native(...)` give one. */
   protected override open(options: NewsqlYugabytedbOptions): Promise<Pool> {
-    const library = this.$leyyo.library as PoolConfig | undefined;
-    const hasPort = options.port !== undefined || library?.port !== undefined;
-    return super.open(hasPort ? options : { ...options, port: DEFAULT_PORT });
+    return super.open(newsqlPorts.withDefault(options, this.$leyyo.library, DEFAULT_PORT));
   }
 
   protected override errorClassOf(e: unknown): SqlErrorClass | undefined {
     const isInternal = typeof e === 'object' && e !== null && 'code' in e && e.code === 'XX000';
     if (isInternal && e instanceof Error) {
-      if (RETRY_MESSAGES.some((i) => i.test(e.message))) {
+      const isAmbiguous = AMBIGUOUS_MESSAGES.some((i) => i.test(e.message));
+      if (!isAmbiguous && RETRY_MESSAGES.some((i) => i.test(e.message))) {
         return SqlDeadlockError;
       }
       if (UNAVAILABLE_MESSAGES.some((i) => i.test(e.message))) {
