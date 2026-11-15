@@ -1,5 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DeveloperError, packageGuard, registry, Sealed } from '@leyyo/core';
+import {
+  DeveloperError,
+  packageGuard,
+  registry,
+  Sealed,
+  ServiceUnavailableError,
+} from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import {
   SqlAuthenticationError,
@@ -8,9 +14,11 @@ import {
   SqlDuplicateError,
   SqlIntegrityError,
   SqlQueryError,
+  SqlTimeoutError,
   SqlUnavailableError,
   sqls,
 } from '@leyyo/sql';
+import { NewsqlQuotaError } from '@leyyo/newsql';
 import { sqlSuite } from '@leyyo/sql/testing';
 import {
   NewsqlSpanner,
@@ -119,7 +127,7 @@ describe('[3.2] error mapping', () => {
       [10, SqlDeadlockError],
       [3, SqlQueryError],
       [14, SqlUnavailableError],
-      [4, SqlUnavailableError],
+      [4, SqlTimeoutError],
       [16, SqlAuthenticationError],
       [7, SqlAuthenticationError],
       [5, SqlDatabaseError],
@@ -168,6 +176,21 @@ describe('[3.2] error mapping', () => {
     expect(
       db.mapError(grpcError(3, 'check constraint `ck_qty` is malformed')).params,
     ).not.toHaveProperty('constraint');
+  });
+
+  it('[3.2.5] a slow, cancelled or busy statement leaves the connection up: timeout and quota, never unavailable', () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const cases: [number, unknown][] = [
+      [4, SqlTimeoutError], // DEADLINE_EXCEEDED
+      [1, SqlTimeoutError], // CANCELLED
+      [8, NewsqlQuotaError], // RESOURCE_EXHAUSTED
+    ];
+    for (const [code, cls] of cases) {
+      const error = db.mapError(grpcError(code), 'execute');
+      expect(error, String(code)).toBeInstanceOf(cls);
+      expect(error, String(code)).not.toBeInstanceOf(ServiceUnavailableError);
+      expect(error.params['op'], String(code)).toBe('execute');
+    }
   });
 });
 
@@ -256,7 +279,7 @@ describe('[3.3] transactions', () => {
     expect(runTransactionAsync.mock.calls[0]?.[0]).toEqual({ timeout: 50 });
     await expect(
       internals.run.call(db, native, 'CREATE TABLE t (id INT64) PRIMARY KEY (id)'),
-    ).rejects.toThrow(SqlUnavailableError);
+    ).rejects.toThrow(SqlTimeoutError);
   });
 });
 

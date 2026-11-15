@@ -1,10 +1,18 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { config, envSource, packageGuard, registry, Sealed } from '@leyyo/core';
+import {
+  config,
+  envSource,
+  packageGuard,
+  registry,
+  Sealed,
+  ServiceUnavailableError,
+} from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import {
   SqlDuplicateError,
   SqlDatabaseError,
   SqlDeadlockError,
+  SqlTimeoutError,
   SqlUnavailableError,
   sqls,
   type SqlServerOptions,
@@ -132,6 +140,22 @@ describe('[3.2] error mapping', () => {
     ]) {
       expect(db.mapError(pgError(message, 'XX000')), message).not.toBeInstanceOf(SqlDeadlockError);
     }
+  });
+
+  it('[3.2.5] a DocDB call that timed out is SqlTimeoutError, which leaves the connection up', () => {
+    const db = NewsqlYugabytedb.create().configure(SQL).attach();
+    for (const message of [
+      'Timed out: Read RPC timed out after 60.000s',
+      'Perform RPC timed out',
+    ]) {
+      const error = db.mapError(pgError(message, 'XX000'));
+      expect(error, message).toBeInstanceOf(SqlTimeoutError);
+      expect(error, message).not.toBeInstanceOf(ServiceUnavailableError);
+    }
+    // A network error of a tablet server stays unavailable.
+    expect(db.mapError(pgError('Network error: connection refused', 'XX000'))).toBeInstanceOf(
+      SqlUnavailableError,
+    );
   });
 });
 

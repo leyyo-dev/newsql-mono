@@ -78,7 +78,8 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
 - A transaction the database asks to retry is `SqlDeadlockError` (409, "retrying may help"):
   CockroachDB `40001`, YugabyteDB `40001` and its `XX000` DocDB conflicts, TiDB 9007, 8022, 8002,
   8027, 8028, Spanner `ABORTED`. A node, tablet, PD or TiKV that cannot answer is
-  `SqlUnavailableError`.
+  `SqlUnavailableError`; a statement that ran out of time is `SqlTimeoutError` and a quota
+  `NewsqlQuotaError`, which leave the connection up (section 7).
 - The retry itself belongs to `transaction` of `@leyyo/sql`: once by default, like every SQL driver;
   `retries` of its options runs the work again, which must then be idempotent (a retry repeats its
   side effects). An outcome that is not known (an expired transaction, an ambiguous commit) is never
@@ -96,3 +97,21 @@ pool of its own, every driver a driver of `@leyyo/sql`, and a driver on a protoc
 sql-mono already speaks extends that driver as a peer dependency. Since 2026-11-08 the drivers
 follow the leyyo `dsr` rule: the base package `@leyyo/newsql`, the names `Newsql{Driver}`,
 `.configure(...)` and `.native(...)`, on-demand configs `NEWSQL_{DRIVER}_*`.
+
+## 7. Which errors take a connection down
+
+Decided by the user on 2026-11-15, for every data source of leyyo. `connections` of `@leyyo/core`
+marks an optional connection down for every `ServiceUnavailableError` it is told of, and fails every
+statement at once until a background probe opens it again (1 s to 30 s apart). So only a database
+that cannot be reached is `SqlUnavailableError` (503); a busy moment never takes it down:
+
+- A statement that ran out of time is `SqlTimeoutError` (504): Spanner `DEADLINE_EXCEEDED` and
+  `CANCELLED`, a schema change that runs past `statementTimeoutMs` (op `schema-change`), a
+  YugabyteDB DocDB error that says "timed out", a TiKV timeout of TiDB (9002, 9004).
+- Throttling or a quota is 429. `@leyyo/sql` has no class for it, and its `errorClassOf` returns
+  only its own classes, so the base defines `NewsqlQuotaError extends TooManyRequestsError`, and
+  `NewsqlSpanner.mapError` gives it for `RESOURCE_EXHAUSTED` and `NewsqlTidb.mapError` for a
+  busy TiKV (9003) before the mapping of `@leyyo/sql`.
+  When `@leyyo/sql` gets a class of its own (`SqlQuotaError`), Spanner moves to it.
+- Spanner `UNAVAILABLE`, a YugabyteDB tablet without a leader or a DocDB network error stay
+  `SqlUnavailableError`.

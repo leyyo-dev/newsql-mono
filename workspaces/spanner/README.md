@@ -68,8 +68,8 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
   `UPDATE`, `DELETE`, with `THEN RETURN` too) in a read-write transaction of its own, and a schema
   change (`CREATE`, `ALTER`, `DROP`, ...) through `updateSchema`, waiting until it is done.
   `statementTimeoutMs` bounds a statement, the retries of the library for a DML statement's own
-  transaction (an hour without it) and the wait for a schema change (`SqlUnavailableError` when it
-  takes longer; the change itself goes on).
+  transaction (an hour without it) and the wait for a schema change (`SqlTimeoutError` when it
+  takes longer; the change itself goes on, and the connection stays up).
 - `transaction(work)` is a read-write transaction of Spanner (`getTransaction`), a read-only one
   (`isReadOnly`) a strong snapshot; Spanner is serializable whatever `isolation` asks. A
   transaction Spanner aborts for a conflict (`ABORTED`) runs once by default; `retries` of its
@@ -81,8 +81,10 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
 - Errors by gRPC status: `ALREADY_EXISTS` (a primary key or a unique index) is
   `SqlDuplicateError`, the null, foreign key and check messages of `FAILED_PRECONDITION` are
   `SqlIntegrityError`, `ABORTED` is `SqlDeadlockError`, `INVALID_ARGUMENT` is
-  `SqlQueryError`, `UNAVAILABLE` and `DEADLINE_EXCEEDED` are `SqlUnavailableError`, missing or
-  refused credentials are `SqlAuthenticationError`.
+  `SqlQueryError`, `UNAVAILABLE` is `SqlUnavailableError` (the only one that marks an optional
+  connection down), `DEADLINE_EXCEEDED` and `CANCELLED` are `SqlTimeoutError` (504),
+  `RESOURCE_EXHAUSTED` is `NewsqlQuotaError` of `@leyyo/newsql` (429), missing or refused
+  credentials are `SqlAuthenticationError`.
 - With `SPANNER_EMULATOR_HOST` set the client library itself connects to the emulator.
 - Knex has no Spanner dialect, so there is no knex type for it.
 

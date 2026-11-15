@@ -1,6 +1,7 @@
 import { newsqlPorts, type NewsqlBase } from '@leyyo/newsql';
 import {
   SqlDeadlockError,
+  SqlTimeoutError,
   SqlUnavailableError,
   type SqlErrorClass,
   type SqlSettings,
@@ -39,12 +40,13 @@ const RETRY_MESSAGES = [
 const AMBIGUOUS_MESSAGES = [/expired/i, /ambiguous/i, /unknown\b.*\bstatus/i, /timed out/i];
 
 /** Messages of DocDB errors for a tablet server or leader that cannot answer. */
-const UNAVAILABLE_MESSAGES = [
-  /leader not ready/i,
-  /not the leader/i,
-  /timed out/i,
-  /network error/i,
-];
+const UNAVAILABLE_MESSAGES = [/leader not ready/i, /not the leader/i, /network error/i];
+
+/**
+ * Messages of a DocDB call that ran out of time: a timeout (504), which leaves the connection up;
+ * the database answers, slowly.
+ */
+const TIMEOUT_MESSAGES = [/timed out/i];
 
 /** The setup of `NewsqlYugabytedb`: `.configure(...)`, `.native(...)`, `.attach()`. */
 export class NewsqlYugabytedbSetup extends SqlPostgresSetup {
@@ -103,6 +105,9 @@ export class NewsqlYugabytedb
       }
       if (UNAVAILABLE_MESSAGES.some((i) => i.test(e.message))) {
         return SqlUnavailableError;
+      }
+      if (TIMEOUT_MESSAGES.some((i) => i.test(e.message))) {
+        return SqlTimeoutError;
       }
     }
     return super.errorClassOf(e);

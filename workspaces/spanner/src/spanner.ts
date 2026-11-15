@@ -1,5 +1,5 @@
 import { BaseError, DeveloperError } from '@leyyo/core';
-import type { NewsqlBase } from '@leyyo/newsql';
+import { NewsqlQuotaError, type NewsqlBase } from '@leyyo/newsql';
 import {
   SqlAuthenticationError,
   SqlBase,
@@ -8,6 +8,7 @@ import {
   SqlIntegrityError,
   SqlQueryError,
   SqlSetup,
+  SqlTimeoutError,
   SqlUnavailableError,
   type SqlErrorClass,
   type SqlNativeTransaction,
@@ -42,18 +43,24 @@ const DML = new Set(['INSERT', 'UPDATE', 'DELETE']);
 /** What may stand before the first word: blanks, comments, statement hints and parentheses. */
 const LEADING = /^(?:\s+|--[^\n]*(?:\n|$)|#[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|@\{[^}]*\}|\()*/;
 
-/** gRPC status codes. */
+/**
+ * gRPC status codes. Only UNAVAILABLE marks an optional connection down: a statement that ran out
+ * of time or was cancelled is a timeout (504), RESOURCE_EXHAUSTED a quota (`NewsqlQuotaError`,
+ * 429, see `mapError`); both leave it up.
+ */
 const GRPC_CODES: Readonly<Record<number, SqlErrorClass>> = {
-  1: SqlUnavailableError, // CANCELLED
+  1: SqlTimeoutError, // CANCELLED
   3: SqlQueryError, // INVALID_ARGUMENT
-  4: SqlUnavailableError, // DEADLINE_EXCEEDED
+  4: SqlTimeoutError, // DEADLINE_EXCEEDED
   6: SqlDuplicateError, // ALREADY_EXISTS: a primary key or a unique index
   7: SqlAuthenticationError, // PERMISSION_DENIED
-  8: SqlUnavailableError, // RESOURCE_EXHAUSTED
   10: SqlDeadlockError, // ABORTED: a transaction to retry
   14: SqlUnavailableError, // UNAVAILABLE
   16: SqlAuthenticationError, // UNAUTHENTICATED
 };
+
+/** RESOURCE_EXHAUSTED: a quota or a limit; `@leyyo/sql` has no class for it. */
+const RESOURCE_EXHAUSTED = 8;
 
 /**
  * FAILED_PRECONDITION and OUT_OF_RANGE: a failed integrity rule (not null, foreign key, check) when
@@ -319,14 +326,22 @@ export class NewsqlSpanner
     }, options);
   }
 
+  /**
+   * Maps like `SqlBase.mapError`, and RESOURCE_EXHAUSTED to `NewsqlQuotaError` (429), which
+   * `errorClassOf` cannot give: it is not a class of `@leyyo/sql`.
+   */
+  override mapError(e: unknown, op = 'execute'): BaseError {
+    if (!(e instanceof BaseError) && this._grpcCodeOf(e) === RESOURCE_EXHAUSTED) {
+      return NewsqlQuotaError.from(e, { database: this.name, op });
+    }
+    return super.mapError(e, op);
+  }
+
   protected errorClassOf(e: unknown): SqlErrorClass | undefined {
     if (typeof e === 'object' && e !== null && this._workErrors.has(e)) {
       return undefined;
     }
-    const code =
-      typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'number'
-        ? e.code
-        : undefined;
+    const code = this._grpcCodeOf(e);
     const message = e instanceof Error ? e.message : '';
     if (code === 9 || code === 11) {
       return CONSTRAINT_MESSAGES.some((i) => i.test(message)) ? SqlIntegrityError : SqlQueryError;
@@ -354,8 +369,20 @@ export class NewsqlSpanner
   }
 
   /**
+   * The gRPC status code of an error of the library; `undefined` for any other error, and for an
+   * error the work of a transaction threw itself.
+   */
+  private _grpcCodeOf(e: unknown): number | undefined {
+    if (typeof e !== 'object' || e === null || this._workErrors.has(e)) {
+      return undefined;
+    }
+    return 'code' in e && typeof e.code === 'number' ? e.code : undefined;
+  }
+
+  /**
    * Waits for a long-running operation within the statement timeout, when the options give one.
-   * @throws {SqlUnavailableError} when it takes longer; the operation itself goes on.
+   * @throws {SqlTimeoutError} when it takes longer; the operation itself goes on, and the
+   * connection stays up.
    */
   private async _bounded<T>(done: Promise<T>): Promise<T> {
     const timeout = this._timeoutMs;
@@ -365,7 +392,7 @@ export class NewsqlSpanner
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        reject(new SqlUnavailableError({ database: this.name, op: 'schema-change' }));
+        reject(new SqlTimeoutError({ database: this.name, op: 'schema-change' }));
       }, timeout);
     });
     try {

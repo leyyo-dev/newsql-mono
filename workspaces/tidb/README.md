@@ -63,8 +63,10 @@ const reports = NewsqlTidb.create('reports')
 - The connection is in the pool of `@leyyo/sql`: `sqls.get('main')`, `@InjectSql('main')`,
   `@InjectSql(NewsqlTidb, 'main')`; `sqls.get(SqlMysql, 'main')` finds it too.
 - A transaction TiDB asks to retry is `SqlDeadlockError`: a write conflict (9007), a retryable
-  transaction error (8022, 8002) or a changed schema (8027, 8028). PD or TiKV that cannot answer
-  (9001-9005) is `SqlUnavailableError`. The other numbers are mapped as in `@leyyo/sql-mysql`.
+  transaction error (8022, 8002) or a changed schema (8027, 8028). PD or a region that cannot
+  answer (9001, 9005) is `SqlUnavailableError`; a TiKV timeout (9002, 9004) is `SqlTimeoutError`
+  and a busy TiKV (9003) `NewsqlQuotaError` (429), which leave the connection up. The other
+  numbers are mapped as in `@leyyo/sql-mysql`.
 - Parameters are `?` (an array) or `:name` (an object); `native` is mysql2's `Pool`.
 - `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs once by default; `retries` of its options runs the work again that many times after a `SqlDeadlockError`, so give it only for work that is safe to run twice (idempotent: no calls, mails or other side effects outside the database). TiDB has no serializable isolation: asking for it is a
   `DeveloperError` (`leyyo.sql.unsupported-transaction`); `read-uncommitted` runs as

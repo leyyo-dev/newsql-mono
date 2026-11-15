@@ -1,6 +1,8 @@
-import { newsqlPorts, type NewsqlBase } from '@leyyo/newsql';
+import { BaseError } from '@leyyo/core';
+import { NewsqlQuotaError, newsqlPorts, type NewsqlBase } from '@leyyo/newsql';
 import {
   SqlDeadlockError,
+  SqlTimeoutError,
   SqlUnavailableError,
   type SqlErrorClass,
   type SqlNativeTransaction,
@@ -27,14 +29,18 @@ const ERRNOS: Readonly<Record<number, SqlErrorClass>> = {
   8002: SqlDeadlockError,
   8028: SqlDeadlockError,
   8027: SqlDeadlockError,
-  // PD or TiKV cannot answer: ErrPDServerTimeout, ErrTiKVServerTimeout, ErrTiKVServerBusy,
-  // ErrResolveLockTimeout, ErrRegionUnavailable
+  // PD or a region cannot answer: ErrPDServerTimeout, ErrRegionUnavailable
   9001: SqlUnavailableError,
-  9002: SqlUnavailableError,
-  9003: SqlUnavailableError,
-  9004: SqlUnavailableError,
   9005: SqlUnavailableError,
+  // A statement that ran out of time on TiKV: ErrTiKVServerTimeout, ErrResolveLockTimeout. A
+  // timeout leaves the connection up (the user, 2026-11-15); ErrTiKVServerBusy (9003) is a
+  // quota, mapped in `mapError`.
+  9002: SqlTimeoutError,
+  9004: SqlTimeoutError,
 };
+
+/** ErrTiKVServerBusy: TiKV refuses work for now, a quota (429) that leaves the connection up. */
+const TIKV_BUSY = 9003;
 
 /** The setup of `NewsqlTidb`: `.configure(...)`, `.native(...)`, `.attach()`. */
 export class NewsqlTidbSetup extends SqlMysqlSetup {
@@ -104,11 +110,25 @@ export class NewsqlTidb extends SqlMysql implements NewsqlBase<Pool, NewsqlTidbO
     return super.open(newsqlPorts.withDefault(options, this.$leyyo.library, DEFAULT_PORT));
   }
 
+  /**
+   * Maps like `SqlBase.mapError`, and ErrTiKVServerBusy to `NewsqlQuotaError` (429), which
+   * `errorClassOf` cannot give: it is not a class of `@leyyo/sql`.
+   */
+  override mapError(e: unknown, op = 'execute'): BaseError {
+    if (!(e instanceof BaseError) && this._errnoOf(e) === TIKV_BUSY) {
+      return NewsqlQuotaError.from(e, { database: this.name, op });
+    }
+    return super.mapError(e, op);
+  }
+
   protected override errorClassOf(e: unknown): SqlErrorClass | undefined {
-    const errno =
-      typeof e === 'object' && e !== null && 'errno' in e && typeof e.errno === 'number'
-        ? e.errno
-        : undefined;
+    const errno = this._errnoOf(e);
     return (errno === undefined ? undefined : ERRNOS[errno]) ?? super.errorClassOf(e);
+  }
+
+  private _errnoOf(e: unknown): number | undefined {
+    return typeof e === 'object' && e !== null && 'errno' in e && typeof e.errno === 'number'
+      ? e.errno
+      : undefined;
   }
 }

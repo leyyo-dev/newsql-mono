@@ -1,9 +1,12 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config, envSource, packageGuard, registry, Sealed } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
+import { ServiceUnavailableError } from '@leyyo/core';
+import { NewsqlQuotaError } from '@leyyo/newsql';
 import {
   SqlDuplicateError,
   SqlDeadlockError,
+  SqlTimeoutError,
   SqlUnavailableError,
   sqls,
   type SqlServerOptions,
@@ -96,6 +99,20 @@ describe('[3.2] error mapping', () => {
     ];
     for (const [errno, cls] of cases) {
       expect(db.mapError(mysqlError(errno)), String(errno)).toBeInstanceOf(cls);
+    }
+  });
+
+  it('[3.2.2] a busy or slow TiKV is a quota or a timeout and leaves the connection up', () => {
+    const db = NewsqlTidb.create().configure(SQL).attach();
+    const cases: [number, unknown][] = [
+      [9002, SqlTimeoutError],
+      [9003, NewsqlQuotaError],
+      [9004, SqlTimeoutError],
+    ];
+    for (const [errno, cls] of cases) {
+      const mapped = db.mapError(mysqlError(errno));
+      expect(mapped, String(errno)).toBeInstanceOf(cls);
+      expect(mapped, String(errno)).not.toBeInstanceOf(ServiceUnavailableError);
     }
   });
 });

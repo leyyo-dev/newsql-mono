@@ -56,7 +56,11 @@ None: the package reads no environment variable.
 
 ## Errors
 
-The package defines no error classes.
+The error classes the package defines.
+
+| Error              | Extends                | Message                                                                          |
+| ------------------ | ---------------------- | -------------------------------------------------------------------------------- |
+| `NewsqlQuotaError` | `TooManyRequestsError` | NewSQL database {{database}} refused the statement: a limit was reached ({{op}}) |
 
 ## Developer error codes
 
