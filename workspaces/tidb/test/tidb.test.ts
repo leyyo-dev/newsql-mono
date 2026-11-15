@@ -1,6 +1,7 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, envSource, packageGuard, registry, Sealed } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { ServiceUnavailableError } from '@leyyo/core';
 import { NewsqlQuotaError } from '@leyyo/newsql';
 import {
@@ -55,22 +56,22 @@ describe('[3.1] setup', () => {
     sqls.$testReset();
   });
 
-  it('[3.1.1] is a MySQL connection of its own tech, in the pool of @leyyo/sql', () => {
+  test('[3.1.1] is a MySQL connection of its own tech, in the pool of @leyyo/sql', () => {
     const db = NewsqlTidb.create('ti').configure(SQL).attach();
-    expect(db).toBeInstanceOf(NewsqlTidb);
-    expect(db.tech).toBe('tidb');
-    expect(sqls.get(NewsqlTidb, 'ti')).toBe(db);
-    expect(sqls.get(SqlMysql, 'ti')).toBe(db);
+    assert.ok(db instanceof NewsqlTidb);
+    assert.equal(db.tech, 'tidb');
+    assert.equal(sqls.get(NewsqlTidb, 'ti'), db);
+    assert.equal(sqls.get(SqlMysql, 'ti'), db);
   });
 
-  it('[3.1.2] connects to port 4000 when none is given', async () => {
+  test('[3.1.2] connects to port 4000 when none is given', async () => {
     const open = vi
       .spyOn(SqlMysql.prototype as unknown as Opener, 'open')
       .mockRejectedValue(new Error('stop'));
     try {
       const db = NewsqlTidb.create().configure(SQL).attach();
       await db.connect().catch(() => undefined);
-      expect(open.mock.calls[0]?.[0].port).toBe(4000);
+      assert.equal(open.mock.calls[0]?.[0].port, 4000);
     } finally {
       open.mockRestore();
     }
@@ -86,9 +87,9 @@ describe('[3.2] error mapping', () => {
   const mysqlError = (errno: number): Error =>
     Object.assign(new Error('tidb failed'), { errno, code: 'ER_UNKNOWN' });
 
-  it('[3.2.1] maps the error numbers of TiDB and keeps those of MySQL', () => {
+  test('[3.2.1] maps the error numbers of TiDB and keeps those of MySQL', () => {
     const db = NewsqlTidb.create().configure(SQL).attach();
-    const cases: [number, unknown][] = [
+    const cases: [number, abstract new (...args: never[]) => object][] = [
       [9007, SqlDeadlockError],
       [8022, SqlDeadlockError],
       [8028, SqlDeadlockError],
@@ -98,21 +99,21 @@ describe('[3.2] error mapping', () => {
       [1062, SqlDuplicateError],
     ];
     for (const [errno, cls] of cases) {
-      expect(db.mapError(mysqlError(errno)), String(errno)).toBeInstanceOf(cls);
+      assert.ok(db.mapError(mysqlError(errno)) instanceof cls, String(errno));
     }
   });
 
-  it('[3.2.2] a busy or slow TiKV is a quota or a timeout and leaves the connection up', () => {
+  test('[3.2.2] a busy or slow TiKV is a quota or a timeout and leaves the connection up', () => {
     const db = NewsqlTidb.create().configure(SQL).attach();
-    const cases: [number, unknown][] = [
+    const cases: [number, abstract new (...args: never[]) => object][] = [
       [9002, SqlTimeoutError],
       [9003, NewsqlQuotaError],
       [9004, SqlTimeoutError],
     ];
     for (const [errno, cls] of cases) {
       const mapped = db.mapError(mysqlError(errno));
-      expect(mapped, String(errno)).toBeInstanceOf(cls);
-      expect(mapped, String(errno)).not.toBeInstanceOf(ServiceUnavailableError);
+      assert.ok(mapped instanceof cls, String(errno));
+      assert.ok(!(mapped instanceof ServiceUnavailableError), String(errno));
     }
   });
 });
@@ -124,21 +125,21 @@ describe('[3.3] knex', () => {
     sqls.$testReset();
   });
 
-  it('[3.3.1] importing /knex registers the type of the knexes', async () => {
+  test('[3.3.1] importing /knex registers the type of the knexes', async () => {
     const entry = sqlKnexTypes.find('tidb');
-    expect(entry?.packageName).toBe('@leyyo/newsql-tidb');
-    expect(await entry?.load()).toBe(NewsqlTidb);
+    assert.equal(entry?.packageName, '@leyyo/newsql-tidb');
+    assert.equal(await entry.load(), NewsqlTidb);
     const kx = SqlKnex.create('tidb').configure('tidb', SQL).attach();
-    expect(kx.type).toBe('tidb');
+    assert.equal(kx.type, 'tidb');
   });
 
-  it.skipIf(!isSet)('[3.3.2] runs on a connection of its own, read from the config', async () => {
+  test.skipIf(!isSet)('[3.3.2] runs on a connection of its own, read from the config', async () => {
     config.load({ sources: [envSource()] });
     const kx = SqlKnex.create().configure('tidb').attach();
     await new SqlKnexHost().resolve();
-    expect(kx.isOwned).toBe(true);
+    assert.equal(kx.isOwned, true);
     const rows: unknown = await kx.native.raw('SELECT 1 AS one');
-    expect(rows).toBeDefined();
+    assert.notEqual(rows, undefined);
   });
 });
 
@@ -151,26 +152,27 @@ describe.skipIf(!isSet)('[3.4] transactions', () => {
     sqls.$testReset();
   });
 
-  it('[3.4.1] serializable is refused; a conflict runs the work once by default, retries again', async () => {
+  test('[3.4.1] serializable is refused; a conflict runs the work once by default, retries again', async () => {
     const db = NewsqlTidb.create('tx-check').configure(config.get(NewsqlTidbConfig)).attach();
     await db.connect();
     try {
-      expect(
+      assert.equal(
         await testTool.rejectionCodeOf(
           db.transaction(() => Promise.resolve(), { isolation: 'serializable' }),
         ),
-      ).toBe('leyyo.sql.unsupported-transaction');
+        'leyyo.sql.unsupported-transaction',
+      );
       let runs = 0;
       const work = (): Promise<never> => {
         runs++;
         return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
       };
       const failed = await testTool.rejectionOf(db.transaction(work));
-      expect(failed).toBeInstanceOf(SqlDeadlockError);
-      expect(runs).toBe(1);
+      assert.ok(failed instanceof SqlDeadlockError);
+      assert.equal(runs, 1);
       runs = 0;
       await testTool.rejectionOf(db.transaction(work, { retries: 3 }));
-      expect(runs).toBe(4);
+      assert.equal(runs, 4);
     } finally {
       await db.close();
     }
@@ -178,12 +180,12 @@ describe.skipIf(!isSet)('[3.4] transactions', () => {
 });
 
 describe('[3.5] sealed fields', () => {
-  it('[3.5.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+  test('[3.5.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
     const sealed = registry
       .decoratorsOf(NewsqlTidbConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
       .sort();
-    expect(sealed).toEqual(['database', 'host', 'password', 'port', 'ssl', 'user']);
+    testMatch.same(sealed, ['database', 'host', 'password', 'port', 'ssl', 'user']);
   });
 });
 
@@ -192,23 +194,27 @@ describe('[3.6] only the application attaches', () => {
     sqls.$testReset();
   });
 
-  it('[3.6.1] a connection created or attached by the code of another package is refused; the application may', () => {
+  test('[3.6.1] a connection created or attached by the code of another package is refused; the application may', () => {
     packageGuard.register(
       '@test/newsql-attacher',
       new URL('./fixtures/attacher.ts', import.meta.url).href,
     );
     try {
-      expect(() => createHere('from-lib')).toThrow(
-        expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }),
+      assert.throws(
+        () => createHere('from-lib'),
+        testMatch.error({ code: 'leyyo.core.pool.attach-from-package' }),
       );
       sqls.$testReset();
-      expect(() =>
-        attachHere(NewsqlTidb.create('lent').configure({ host: 'db', database: 'd', user: 'u' })),
-      ).toThrow(expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }));
+      assert.throws(
+        () =>
+          attachHere(NewsqlTidb.create('lent').configure({ host: 'db', database: 'd', user: 'u' })),
+        testMatch.error({ code: 'leyyo.core.pool.attach-from-package' }),
+      );
       sqls.$testReset();
-      expect(
+      assert.equal(
         NewsqlTidb.create('own').configure({ host: 'db', database: 'd', user: 'u' }).attach().name,
-      ).toBe('own');
+        'own',
+      );
     } finally {
       packageGuard.$testReset('@test/newsql-attacher');
     }

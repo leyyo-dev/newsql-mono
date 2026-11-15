@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { readFileSync } from 'node:fs';
 import { NewsqlSpannerTypeNameItems } from '@leyyo/newsql-spanner';
 
@@ -8,12 +10,12 @@ const texts = JSON.parse(
 ) as Record<string, Record<string, string>>;
 
 describe('[5.1] texts', () => {
-  it('[5.1.1] every NewsqlSpannerTypeName has its en text, and nothing else is there', () => {
+  test('[5.1.1] every NewsqlSpannerTypeName has its en text, and nothing else is there', () => {
     const literal = texts['leyyo.newsql.spanner.NewsqlSpannerTypeName'] ?? {};
-    expect(Object.keys(literal).sort()).toEqual([...NewsqlSpannerTypeNameItems].sort());
+    testMatch.same(Object.keys(literal).sort(), [...NewsqlSpannerTypeNameItems].sort());
     for (const value of NewsqlSpannerTypeNameItems) {
-      expect(literal[value], value).toMatch(/\S/);
+      assert.match(String(literal[value]), /\S/, value);
     }
-    expect(Object.keys(texts)).toEqual(['leyyo.newsql.spanner.NewsqlSpannerTypeName']);
+    testMatch.same(Object.keys(texts), ['leyyo.newsql.spanner.NewsqlSpannerTypeName']);
   });
 });

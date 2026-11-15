@@ -1,6 +1,7 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, envSource, packageGuard, registry, Sealed } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   SqlDuplicateError,
   SqlDeadlockError,
@@ -53,22 +54,22 @@ describe('[3.1] setup', () => {
     sqls.$testReset();
   });
 
-  it('[3.1.1] is a PostgreSQL connection of its own tech, in the pool of @leyyo/sql', () => {
+  test('[3.1.1] is a PostgreSQL connection of its own tech, in the pool of @leyyo/sql', () => {
     const db = NewsqlCockroachdb.create('crdb').configure(SQL).attach();
-    expect(db).toBeInstanceOf(NewsqlCockroachdb);
-    expect(db.tech).toBe('cockroachdb');
-    expect(sqls.get(NewsqlCockroachdb, 'crdb')).toBe(db);
-    expect(sqls.get(SqlPostgres, 'crdb')).toBe(db);
+    assert.ok(db instanceof NewsqlCockroachdb);
+    assert.equal(db.tech, 'cockroachdb');
+    assert.equal(sqls.get(NewsqlCockroachdb, 'crdb'), db);
+    assert.equal(sqls.get(SqlPostgres, 'crdb'), db);
   });
 
-  it('[3.1.2] connects to port 26257 when none is given', async () => {
+  test('[3.1.2] connects to port 26257 when none is given', async () => {
     const open = vi
       .spyOn(SqlPostgres.prototype as unknown as Opener, 'open')
       .mockRejectedValue(new Error('stop'));
     try {
       const db = NewsqlCockroachdb.create().configure(SQL).attach();
       await db.connect().catch(() => undefined);
-      expect(open.mock.calls[0]?.[0].port).toBe(26257);
+      assert.equal(open.mock.calls[0]?.[0].port, 26257);
     } finally {
       open.mockRestore();
     }
@@ -84,9 +85,9 @@ describe('[3.2] error mapping', () => {
   const pgError = (fields: Record<string, string>): Error =>
     Object.assign(new Error('pg failed'), fields);
 
-  it('[3.2.1] maps the codes of CockroachDB and keeps those of PostgreSQL', () => {
+  test('[3.2.1] maps the codes of CockroachDB and keeps those of PostgreSQL', () => {
     const db = NewsqlCockroachdb.create().configure(SQL).attach();
-    const cases: [string, unknown][] = [
+    const cases: [string, abstract new (...args: never[]) => object][] = [
       ['40001', SqlDeadlockError],
       ['40003', SqlUnavailableError],
       ['58C01', SqlUnavailableError],
@@ -94,9 +95,9 @@ describe('[3.2] error mapping', () => {
       ['42P01', SqlQueryError],
     ];
     for (const [code, cls] of cases) {
-      expect(db.mapError(pgError({ code })), code).toBeInstanceOf(cls);
+      assert.ok(db.mapError(pgError({ code })) instanceof cls, code);
     }
-    expect(db.mapError(pgError({ code: 'ECONNREFUSED' }))).toBeInstanceOf(SqlUnavailableError);
+    assert.ok(db.mapError(pgError({ code: 'ECONNREFUSED' })) instanceof SqlUnavailableError);
   });
 });
 
@@ -107,21 +108,21 @@ describe('[3.3] knex', () => {
     sqls.$testReset();
   });
 
-  it('[3.3.1] importing /knex registers the type of the knexes', async () => {
+  test('[3.3.1] importing /knex registers the type of the knexes', async () => {
     const entry = sqlKnexTypes.find('cockroachdb');
-    expect(entry?.packageName).toBe('@leyyo/newsql-cockroachdb');
-    expect(await entry?.load()).toBe(NewsqlCockroachdb);
+    assert.equal(entry?.packageName, '@leyyo/newsql-cockroachdb');
+    assert.equal(await entry.load(), NewsqlCockroachdb);
     const kx = SqlKnex.create('cockroachdb').configure('cockroachdb', SQL).attach();
-    expect(kx.type).toBe('cockroachdb');
+    assert.equal(kx.type, 'cockroachdb');
   });
 
-  it.skipIf(!isSet)('[3.3.2] runs on a connection of its own, read from the config', async () => {
+  test.skipIf(!isSet)('[3.3.2] runs on a connection of its own, read from the config', async () => {
     config.load({ sources: [envSource()] });
     const kx = SqlKnex.create().configure('cockroachdb').attach();
     await new SqlKnexHost().resolve();
-    expect(kx.isOwned).toBe(true);
+    assert.equal(kx.isOwned, true);
     const rows: unknown = await kx.native.raw('SELECT 1 AS one');
-    expect(rows).toBeDefined();
+    assert.notEqual(rows, undefined);
   });
 });
 
@@ -144,28 +145,28 @@ describe('[3.4] transaction retries', () => {
     sqls.$testReset();
   });
 
-  it('[3.4.1] a conflict runs the work once by default; retries runs it again', async () => {
+  test('[3.4.1] a conflict runs the work once by default; retries runs it again', async () => {
     const db = offline(NewsqlCockroachdb.create().configure(SQL).attach());
     let runs = 0;
     const work = (): Promise<never> => {
       runs++;
       return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
     };
-    await expect(db.transaction(work)).rejects.toThrow(SqlDeadlockError);
-    expect(runs).toBe(1);
+    await assert.rejects(db.transaction(work), SqlDeadlockError);
+    assert.equal(runs, 1);
     runs = 0;
-    await expect(db.transaction(work, { retries: 1 })).rejects.toThrow(SqlDeadlockError);
-    expect(runs).toBe(2);
+    await assert.rejects(db.transaction(work, { retries: 1 }), SqlDeadlockError);
+    assert.equal(runs, 2);
   });
 });
 
 describe('[3.5] sealed fields', () => {
-  it('[3.5.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+  test('[3.5.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
     const sealed = registry
       .decoratorsOf(NewsqlCockroachdbConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
       .sort();
-    expect(sealed).toEqual(['database', 'host', 'password', 'port', 'ssl', 'user']);
+    testMatch.same(sealed, ['database', 'host', 'password', 'port', 'ssl', 'user']);
   });
 });
 
@@ -174,26 +175,30 @@ describe('[3.6] only the application attaches', () => {
     sqls.$testReset();
   });
 
-  it('[3.6.1] a connection created or attached by the code of another package is refused; the application may', () => {
+  test('[3.6.1] a connection created or attached by the code of another package is refused; the application may', () => {
     packageGuard.register(
       '@test/newsql-attacher',
       new URL('./fixtures/attacher.ts', import.meta.url).href,
     );
     try {
-      expect(() => createHere('from-lib')).toThrow(
-        expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }),
+      assert.throws(
+        () => createHere('from-lib'),
+        testMatch.error({ code: 'leyyo.core.pool.attach-from-package' }),
       );
       sqls.$testReset();
-      expect(() =>
-        attachHere(
-          NewsqlCockroachdb.create('lent').configure({ host: 'db', database: 'd', user: 'u' }),
-        ),
-      ).toThrow(expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }));
+      assert.throws(
+        () =>
+          attachHere(
+            NewsqlCockroachdb.create('lent').configure({ host: 'db', database: 'd', user: 'u' }),
+          ),
+        testMatch.error({ code: 'leyyo.core.pool.attach-from-package' }),
+      );
       sqls.$testReset();
-      expect(
+      assert.equal(
         NewsqlCockroachdb.create('own').configure({ host: 'db', database: 'd', user: 'u' }).attach()
           .name,
-      ).toBe('own');
+        'own',
+      );
     } finally {
       packageGuard.$testReset('@test/newsql-attacher');
     }

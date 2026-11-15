@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   Config,
   HookSet,
@@ -7,7 +8,7 @@ import {
   type SourceHook,
   type SourceOpened,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { NewsqlServerConfig } from '@leyyo/newsql';
 
 /** A driver's config, as each NewSQL driver declares its own. */
@@ -24,7 +25,7 @@ const KEY = { id: 'k1', secret: 'newsql-hook-key' };
 describe('[3.1] hooks', () => {
   // The drivers report through `sqls.hook(...)` of `@leyyo/sql`; this checks what their configs
   // give the event: the password of a config extending NewsqlServerConfig is a secret.
-  it('[3.1.1] the password of a driver config arrives as a digest, never in clear', async () => {
+  test('[3.1.1] the password of a driver config arrives as a digest, never in clear', async () => {
     const hooks = new HookSet<SourceHook>('sql', '@leyyo/sql');
     const got: SourceOpened[] = [];
     hooks.add({ opened: (e) => void got.push(e) }, { digestKey: KEY });
@@ -40,12 +41,12 @@ describe('[3.1] hooks', () => {
       library: undefined,
     });
     await testTool.settle();
-    expect(got[0]?.fields).toEqual({
+    testMatch.same(got[0]?.fields, {
       host: 'db.local',
       database: 'app',
       user: 'root',
       password: sourceHookTool.digest('Fener77!!', KEY),
     });
-    expect(JSON.stringify(got[0])).not.toContain('Fener77');
+    assert.ok(!JSON.stringify(got[0]).includes('Fener77'));
   });
 });

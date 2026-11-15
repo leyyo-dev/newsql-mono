@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { ServiceUnavailableError, TooManyRequestsError } from '@leyyo/core';
 import { NewsqlQuotaError } from '@leyyo/newsql';
@@ -9,16 +10,16 @@ const texts = JSON.parse(
 ) as Record<string, Record<string, string>>;
 
 describe('[6.1] errors', () => {
-  it('[6.1.1] NewsqlQuotaError is a 429 that leaves the connection up', () => {
+  test('[6.1.1] NewsqlQuotaError is a 429 that leaves the connection up', () => {
     const error = new NewsqlQuotaError({ database: 'main', op: 'execute' });
-    expect(error).toBeInstanceOf(TooManyRequestsError);
-    expect(error).not.toBeInstanceOf(ServiceUnavailableError);
+    assert.ok(error instanceof TooManyRequestsError);
+    assert.ok(!(error instanceof ServiceUnavailableError));
   });
 
-  it('[6.1.2] every error class has its en text', () => {
+  test('[6.1.2] every error class has its en text', () => {
     const errors = texts['leyyo.newsql.error'] ?? {};
     for (const cls of [NewsqlQuotaError]) {
-      expect(errors[cls.name], cls.name).toMatch(/\S/);
+      assert.match(String(errors[cls.name]), /\S/, cls.name);
     }
   });
 });

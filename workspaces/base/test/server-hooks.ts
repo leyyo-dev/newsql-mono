@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { sourceHookTool } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { sqls, type SourceOpened, type SqlBase, type SqlServerOptions } from '@leyyo/sql';
 
 /** A NewSQL driver on a host, as the hooks test uses it. */
@@ -31,7 +32,7 @@ export function serverHooksSuite(target: ServerHooksTarget): void {
   });
 
   describe('[4.1] hooks', () => {
-    it('[4.1.1] the connection reports through sqls.hook with its tech; the password as a digest', async () => {
+    test('[4.1.1] the connection reports through sqls.hook with its tech; the password as a digest', async () => {
       const proto = target.driver.prototype as {
         open(): Promise<unknown>;
         shut(): Promise<void>;
@@ -51,15 +52,15 @@ export function serverHooksSuite(target: ServerHooksTarget): void {
       onTestFinished(() => db.close());
       await testTool.settle();
       const [event] = got;
-      expect(event).toMatchObject({
+      testMatch.like(event, {
         area: 'sql',
         tech: target.tech,
         name: 'main',
         given: 'options',
         fields: { host: 'db.local', database: 'app', user: target.user },
       });
-      expect(event?.fields['password']).toEqual(sourceHookTool.digest('Fener77!!', KEY));
-      expect(JSON.stringify(event)).not.toContain('Fener77');
+      testMatch.same(event?.fields['password'], sourceHookTool.digest('Fener77!!', KEY));
+      assert.ok(!JSON.stringify(event).includes('Fener77'));
     });
   });
 }

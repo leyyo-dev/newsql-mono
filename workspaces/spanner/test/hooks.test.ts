@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { testTool } from '@leyyo/core/testing';
+import { afterEach, describe, test } from 'vitest';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { sqls, type SourceOpened, type SqlSettings } from '@leyyo/sql';
 import {
   NewsqlSpanner,
@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 describe('[4.1] hooks', () => {
-  it('[4.1.1] the connection reports through sqls.hook with its tech and its database', async () => {
+  test('[4.1.1] the connection reports through sqls.hook with its tech and its database', async () => {
     const got: SourceOpened[] = [];
     sqls.hook({ opened: (e) => void got.push(e), closed: () => undefined });
     const db = OfflineSpanner.create()
@@ -52,7 +52,7 @@ describe('[4.1] hooks', () => {
       .attach();
     await db.connect();
     await testTool.settle();
-    expect(got[0]).toMatchObject({
+    testMatch.like(got[0], {
       area: 'sql',
       tech: 'spanner',
       name: 'main',

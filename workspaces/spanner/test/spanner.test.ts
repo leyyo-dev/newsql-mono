@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   DeveloperError,
   packageGuard,
@@ -6,7 +7,7 @@ import {
   Sealed,
   ServiceUnavailableError,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   SqlAuthenticationError,
   SqlDatabaseError,
@@ -94,20 +95,20 @@ describe('[3.1] setup', () => {
     sqls.$testReset();
   });
 
-  it('[3.1.1] is a connection of @leyyo/sql', () => {
+  test('[3.1.1] is a connection of @leyyo/sql', () => {
     const db = NewsqlSpanner.create('sp').configure({ instance: 'i', database: 'd' }).attach();
-    expect(db.tech).toBe('spanner');
-    expect(sqls.get(NewsqlSpanner, 'sp')).toBe(db);
+    assert.equal(db.tech, 'spanner');
+    assert.equal(sqls.get(NewsqlSpanner, 'sp'), db);
   });
 
-  it('[3.1.2] refuses positional parameters', async () => {
+  test('[3.1.2] refuses positional parameters', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const run = (
       db as unknown as {
         run: (native: unknown, sql: string, params: unknown) => Promise<unknown>;
       }
     ).run.bind(db);
-    await expect(run({}, 'SELECT @p', [1])).rejects.toThrow(DeveloperError);
+    await assert.rejects(run({}, 'SELECT @p', [1]), DeveloperError);
   });
 });
 
@@ -120,9 +121,9 @@ describe('[3.2] error mapping', () => {
   const grpcError = (code: number, message = 'spanner failed'): Error =>
     Object.assign(new Error(message), { code });
 
-  it('[3.2.1] maps gRPC status codes', () => {
+  test('[3.2.1] maps gRPC status codes', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
-    const cases: [number, unknown][] = [
+    const cases: [number, abstract new (...args: never[]) => object][] = [
       [6, SqlDuplicateError],
       [10, SqlDeadlockError],
       [3, SqlQueryError],
@@ -133,63 +134,65 @@ describe('[3.2] error mapping', () => {
       [5, SqlDatabaseError],
     ];
     for (const [code, cls] of cases) {
-      expect(db.mapError(grpcError(code)), String(code)).toBeInstanceOf(cls);
+      assert.ok(db.mapError(grpcError(code)) instanceof cls, String(code));
     }
   });
 
-  it('[3.2.2] a failed precondition is a constraint only when the message names one', () => {
+  test('[3.2.2] a failed precondition is a constraint only when the message names one', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const fk = db.mapError(grpcError(9, 'Foreign key constraint `fk_order` is violated'));
-    expect(fk).toBeInstanceOf(SqlIntegrityError);
-    expect(fk.params).toMatchObject({ constraint: 'fk_order' });
-    expect(
-      db.mapError(grpcError(9, 'Cannot specify a null value for column: name')),
-    ).toBeInstanceOf(SqlIntegrityError);
-    expect(db.mapError(grpcError(9, 'Schema change failed'))).toBeInstanceOf(SqlQueryError);
+    assert.ok(fk instanceof SqlIntegrityError);
+    testMatch.like(fk.params, { constraint: 'fk_order' });
+    assert.ok(
+      db.mapError(grpcError(9, 'Cannot specify a null value for column: name')) instanceof
+        SqlIntegrityError,
+    );
+    assert.ok(db.mapError(grpcError(9, 'Schema change failed')) instanceof SqlQueryError);
     const unique = db.mapError(
       grpcError(6, 'Unique index violation on index uq_name at index key'),
     );
-    expect(unique.params).toMatchObject({ constraint: 'uq_name' });
+    testMatch.like(unique.params, { constraint: 'uq_name' });
   });
 
-  it('[3.2.3] missing credentials are SqlAuthenticationError', () => {
+  test('[3.2.3] missing credentials are SqlAuthenticationError', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
-    expect(db.mapError(new Error('Could not load the default credentials.'))).toBeInstanceOf(
-      SqlAuthenticationError,
+    assert.ok(
+      db.mapError(new Error('Could not load the default credentials.')) instanceof
+        SqlAuthenticationError,
     );
   });
 
-  it('[3.2.4] a taken key is SqlDuplicateError, a failed null, foreign key or check rule SqlIntegrityError, both with the constraint', () => {
+  test('[3.2.4] a taken key is SqlDuplicateError, a failed null, foreign key or check rule SqlIntegrityError, both with the constraint', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const unique = db.mapError(
       grpcError(6, 'Unique index violation on index uq_name at index key'),
     );
-    expect(unique).toBeInstanceOf(SqlDuplicateError);
-    expect(unique.params).toMatchObject({ constraint: 'uq_name' });
+    assert.ok(unique instanceof SqlDuplicateError);
+    testMatch.like(unique.params, { constraint: 'uq_name' });
     const check = db.mapError(grpcError(11, 'Check constraint `ck_qty` is violated for key'));
-    expect(check).toBeInstanceOf(SqlIntegrityError);
-    expect(check.params).toMatchObject({ constraint: 'ck_qty' });
+    assert.ok(check instanceof SqlIntegrityError);
+    testMatch.like(check.params, { constraint: 'ck_qty' });
     const missing = db.mapError(grpcError(9, 'Cannot specify a null value for column: name'));
-    expect(missing).toBeInstanceOf(SqlIntegrityError);
-    expect(missing.params).not.toHaveProperty('constraint');
+    assert.ok(missing instanceof SqlIntegrityError);
+    assert.ok(!('constraint' in missing.params));
     // A query error names no constraint, even when its message looks like one.
-    expect(
-      db.mapError(grpcError(3, 'check constraint `ck_qty` is malformed')).params,
-    ).not.toHaveProperty('constraint');
+    assert.ok(
+      !('constraint' in db.mapError(grpcError(3, 'check constraint `ck_qty` is malformed')).params),
+    );
   });
 
-  it('[3.2.5] a slow, cancelled or busy statement leaves the connection up: timeout and quota, never unavailable', () => {
+  test('[3.2.5] a slow, cancelled or busy statement leaves the connection up: timeout and quota, never unavailable', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
-    const cases: [number, unknown][] = [
+    const cases: [number, abstract new (...args: never[]) => object][] = [
       [4, SqlTimeoutError], // DEADLINE_EXCEEDED
       [1, SqlTimeoutError], // CANCELLED
       [8, NewsqlQuotaError], // RESOURCE_EXHAUSTED
     ];
     for (const [code, cls] of cases) {
       const error = db.mapError(grpcError(code), 'execute');
-      expect(error, String(code)).toBeInstanceOf(cls);
-      expect(error, String(code)).not.toBeInstanceOf(ServiceUnavailableError);
-      expect(error.params['op'], String(code)).toBe('execute');
+      assert.ok(error instanceof cls, String(code));
+      assert.ok(!(error instanceof ServiceUnavailableError), String(code));
+      assert.equal(error.params['op'], 'execute', String(code));
     }
   });
 });
@@ -220,21 +223,21 @@ describe('[3.3] transactions', () => {
     sqls.$testReset();
   });
 
-  it('[3.3.1] a conflict runs the work once by default; retries runs it again', async () => {
+  test('[3.3.1] a conflict runs the work once by default; retries runs it again', async () => {
     const db = offline(NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach());
     let runs = 0;
     const work = (): Promise<never> => {
       runs++;
       return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
     };
-    await expect(db.transaction(work)).rejects.toThrow(SqlDeadlockError);
-    expect(runs).toBe(1);
+    await assert.rejects(db.transaction(work), SqlDeadlockError);
+    assert.equal(runs, 1);
     runs = 0;
-    await expect(db.transaction(work, { retries: 1 })).rejects.toThrow(SqlDeadlockError);
-    expect(runs).toBe(2);
+    await assert.rejects(db.transaction(work, { retries: 1 }), SqlDeadlockError);
+    assert.equal(runs, 2);
   });
 
-  it('[3.3.2] an ABORTED the work throws itself is no conflict and never runs it again', async () => {
+  test('[3.3.2] an ABORTED the work throws itself is no conflict and never runs it again', async () => {
     const db = offline(NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach());
     let runs = 0;
     const failed = await testTool.rejectionOf(
@@ -247,11 +250,11 @@ describe('[3.3] transactions', () => {
         { retries: 3 },
       ),
     );
-    expect(runs).toBe(1);
-    expect(failed).not.toBeInstanceOf(SqlDeadlockError);
+    assert.equal(runs, 1);
+    assert.ok(!(failed instanceof SqlDeadlockError));
   });
 
-  it('[3.3.3] a transaction whose begin fails is ended, so its session goes back', async () => {
+  test('[3.3.3] a transaction whose begin fails is ended, so its session goes back', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const tx = {
       begin: vi.fn(() => Promise.reject(new Error('begin failed'))),
@@ -259,11 +262,11 @@ describe('[3.3] transactions', () => {
     };
     const native = { getTransaction: () => Promise.resolve([tx]) };
     const internals = db as unknown as Internals;
-    await expect(internals.begin.call(db, native, {})).rejects.toThrow('begin failed');
-    expect(tx.end).toHaveBeenCalledTimes(1);
+    await assert.rejects(internals.begin.call(db, native, {}), { message: /begin failed/ });
+    assert.equal(tx.end.mock.calls.length, 1);
   });
 
-  it('[3.3.4] the statement timeout bounds the retries of a DML and the wait for a schema change', async () => {
+  test('[3.3.4] the statement timeout bounds the retries of a DML and the wait for a schema change', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     internals._timeoutMs = 50;
@@ -276,20 +279,21 @@ describe('[3.3] transactions', () => {
       updateSchema: () => Promise.resolve([{ promise: () => new Promise(() => undefined) }]),
     };
     await internals.run.call(db, native, 'UPDATE t SET a = 1 WHERE id = 1');
-    expect(runTransactionAsync.mock.calls[0]?.[0]).toEqual({ timeout: 50 });
-    await expect(
+    testMatch.same(runTransactionAsync.mock.calls[0]?.[0], { timeout: 50 });
+    await assert.rejects(
       internals.run.call(db, native, 'CREATE TABLE t (id INT64) PRIMARY KEY (id)'),
-    ).rejects.toThrow(SqlTimeoutError);
+      SqlTimeoutError,
+    );
   });
 });
 
 describe('[3.4] sealed fields', () => {
-  it('[3.4.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+  test('[3.4.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
     const sealed = registry
       .decoratorsOf(NewsqlSpannerConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
       .sort();
-    expect(sealed).toEqual(['database', 'instance', 'projectId']);
+    testMatch.same(sealed, ['database', 'instance', 'projectId']);
   });
 });
 
@@ -298,23 +302,26 @@ describe('[3.5] only the application attaches', () => {
     sqls.$testReset();
   });
 
-  it('[3.5.1] a connection created or attached by the code of another package is refused; the application may', () => {
+  test('[3.5.1] a connection created or attached by the code of another package is refused; the application may', () => {
     packageGuard.register(
       '@test/newsql-attacher',
       new URL('./fixtures/attacher.ts', import.meta.url).href,
     );
     try {
-      expect(() => createHere('from-lib')).toThrow(
-        expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }),
+      assert.throws(
+        () => createHere('from-lib'),
+        testMatch.error({ code: 'leyyo.core.pool.attach-from-package' }),
       );
       sqls.$testReset();
-      expect(() =>
-        attachHere(NewsqlSpanner.create('lent').configure({ instance: 'i', database: 'd' })),
-      ).toThrow(expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }));
+      assert.throws(
+        () => attachHere(NewsqlSpanner.create('lent').configure({ instance: 'i', database: 'd' })),
+        testMatch.error({ code: 'leyyo.core.pool.attach-from-package' }),
+      );
       sqls.$testReset();
-      expect(
+      assert.equal(
         NewsqlSpanner.create('own').configure({ instance: 'i', database: 'd' }).attach().name,
-      ).toBe('own');
+        'own',
+      );
     } finally {
       packageGuard.$testReset('@test/newsql-attacher');
     }
@@ -335,42 +342,42 @@ describe('[3.6] parameter types', () => {
     return internals._statementOf('SELECT 1', params);
   };
 
-  it('[3.6.1] a null or undefined value is a STRING NULL; the library infers the other types', () => {
+  test('[3.6.1] a null or undefined value is a STRING NULL; the library infers the other types', () => {
     const statement = statementOf({ id: 7, name: 'Ada', age: null, note: undefined });
-    expect(statement['params']).toEqual({ id: 7, name: 'Ada', age: null, note: null });
-    expect(statement['types']).toEqual({ age: 'string', note: 'string' });
+    testMatch.same(statement['params'], { id: 7, name: 'Ada', age: null, note: null });
+    testMatch.same(statement['types'], { age: 'string', note: 'string' });
   });
 
-  it('[3.6.2] a NewsqlSpannerParam sends its value with its type', () => {
+  test('[3.6.2] a NewsqlSpannerParam sends its value with its type', () => {
     const statement = statementOf({
       age: new NewsqlSpannerParam(null, 'int64'),
       day: new NewsqlSpannerParam('2026-11-14', 'date'),
       tags: new NewsqlSpannerParam(undefined, { type: 'array', child: 'int64' }),
     });
-    expect(statement['params']).toEqual({ age: null, day: '2026-11-14', tags: null });
-    expect(statement['types']).toEqual({
+    testMatch.same(statement['params'], { age: null, day: '2026-11-14', tags: null });
+    testMatch.same(statement['types'], {
       age: 'int64',
       day: 'date',
       tags: { type: 'array', child: 'int64' },
     });
   });
 
-  it('[3.6.3] an empty array or one of nulls is an ARRAY<STRING>', () => {
+  test('[3.6.3] an empty array or one of nulls is an ARRAY<STRING>', () => {
     const statement = statementOf({ none: [], nulls: [null, undefined], ids: [1, null] });
-    expect(statement['params']).toEqual({ none: [], nulls: [null, null], ids: [1, null] });
-    expect(statement['types']).toEqual({
+    testMatch.same(statement['params'], { none: [], nulls: [null, null], ids: [1, null] });
+    testMatch.same(statement['types'], {
       none: { type: 'array', child: 'string' },
       nulls: { type: 'array', child: 'string' },
     });
   });
 
-  it('[3.6.4] a statement without parameters has no types', () => {
+  test('[3.6.4] a statement without parameters has no types', () => {
     const statement = statementOf();
-    expect(statement).not.toHaveProperty('params');
-    expect(statement).not.toHaveProperty('types');
+    assert.ok(!('params' in statement));
+    assert.ok(!('types' in statement));
   });
 
-  it('[3.6.5] an unknown type name, or an array of arrays, is a DeveloperError', () => {
+  test('[3.6.5] an unknown type name, or an array of arrays, is a DeveloperError', () => {
     const typeOf = (type: unknown): NewsqlSpannerType => type as NewsqlSpannerType;
     for (const type of [
       'integer',
@@ -379,11 +386,13 @@ describe('[3.6] parameter types', () => {
       { type: 'array', child: { type: 'array', child: 'int64' } },
       { type: 'struct' },
     ]) {
-      expect(() => new NewsqlSpannerParam(null, typeOf(type)), JSON.stringify(type)).toThrow(
-        expect.objectContaining({ code: 'leyyo.sql.spanner.unknown-type' }),
+      assert.throws(
+        () => new NewsqlSpannerParam(null, typeOf(type)),
+        testMatch.error({ code: 'leyyo.sql.spanner.unknown-type' }),
+        JSON.stringify(type),
       );
     }
-    expect(new NewsqlSpannerParam(null, { type: 'array', child: 'timestamp' }).type).toEqual({
+    testMatch.same(new NewsqlSpannerParam(null, { type: 'array', child: 'timestamp' }).type, {
       type: 'array',
       child: 'timestamp',
     });
@@ -417,20 +426,21 @@ describe.skipIf(emulator === undefined)('[3.7] null parameters on the emulator',
   const rowOf = async (id: number): Promise<Record<string, unknown> | undefined> =>
     (await db.execute(`SELECT * FROM ${TABLE} WHERE id = @id`, { id })).rows[0];
 
-  it('[3.7.1] a null goes into nullable STRING, TIMESTAMP and DATE columns as it is', async () => {
+  test('[3.7.1] a null goes into nullable STRING, TIMESTAMP and DATE columns as it is', async () => {
     await db.execute(`INSERT INTO ${TABLE} (id, s, ts, d) VALUES (@id, @s, @ts, @d)`, {
       id: 1,
       s: null,
       ts: null,
       d: undefined,
     });
-    expect(await rowOf(1)).toMatchObject({ s: null, ts: null, d: null });
+    testMatch.like(await rowOf(1), { s: null, ts: null, d: null });
   });
 
-  it('[3.7.2] a null of another type is refused as a STRING; the given type lets it in', async () => {
-    await expect(
+  test('[3.7.2] a null of another type is refused as a STRING; the given type lets it in', async () => {
+    await assert.rejects(
       db.execute(`INSERT INTO ${TABLE} (id, i) VALUES (@id, @i)`, { id: 2, i: null }),
-    ).rejects.toThrow(SqlQueryError);
+      SqlQueryError,
+    );
     await db.execute(`INSERT INTO ${TABLE} (id, i, b, f, j, a) VALUES (@id, @i, @b, @f, @j, @a)`, {
       id: 2,
       i: new NewsqlSpannerParam(null, 'int64'),
@@ -439,10 +449,10 @@ describe.skipIf(emulator === undefined)('[3.7] null parameters on the emulator',
       j: new NewsqlSpannerParam(null, 'json'),
       a: new NewsqlSpannerParam(null, { type: 'array', child: 'int64' }),
     });
-    expect(await rowOf(2)).toMatchObject({ i: null, b: null, f: null, j: null, a: null });
+    testMatch.like(await rowOf(2), { i: null, b: null, f: null, j: null, a: null });
   });
 
-  it('[3.7.3] typed nulls set columns back to NULL in an update, a transaction and a batch', async () => {
+  test('[3.7.3] typed nulls set columns back to NULL in an update, a transaction and a batch', async () => {
     await db.execute(`INSERT INTO ${TABLE} (id, i, s) VALUES (@id, @i, @s)`, {
       id: 3,
       i: 30,
@@ -453,26 +463,26 @@ describe.skipIf(emulator === undefined)('[3.7] null parameters on the emulator',
       i: new NewsqlSpannerParam(null, 'int64'),
       s: null,
     });
-    expect(await rowOf(3)).toMatchObject({ i: null, s: null });
+    testMatch.like(await rowOf(3), { i: null, s: null });
     await db.transaction(async (tx) => {
       await tx.execute(`INSERT INTO ${TABLE} (id, i) VALUES (@id, @i)`, {
         id: 4,
         i: new NewsqlSpannerParam(undefined, 'int64'),
       });
     });
-    expect(await rowOf(4)).toMatchObject({ i: null });
+    testMatch.like(await rowOf(4), { i: null });
     await db.batch(`INSERT INTO ${TABLE} (id, s) VALUES (@id, @s)`, [
       { id: 5, s: null },
       { id: 6, s: 'y' },
     ]);
-    expect(await rowOf(5)).toMatchObject({ s: null });
+    testMatch.like(await rowOf(5), { s: null });
   });
 
-  it('[3.7.4] a typed value and a STRING NULL in a condition', async () => {
+  test('[3.7.4] a typed value and a STRING NULL in a condition', async () => {
     const { rows } = await db.execute(
       `SELECT id FROM ${TABLE} WHERE d = @d OR i IS NOT DISTINCT FROM @i ORDER BY id`,
       { d: new NewsqlSpannerParam('2026-11-14', 'date'), i: new NewsqlSpannerParam(null, 'int64') },
     );
-    expect(rows.map((r) => Number(r['id']))).toContain(2);
+    assert.ok(rows.map((r) => Number(r['id'])).includes(2));
   });
 });

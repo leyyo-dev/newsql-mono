@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { Config, config, ConfigLoadError, registry, Sealed } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { NewsqlServerConfig } from '@leyyo/newsql';
 
 /** A driver's config, as each NewSQL driver declares its own. */
@@ -12,7 +13,7 @@ afterEach(() => {
 });
 
 describe('[2.1] server config', () => {
-  it('[2.1.1] reads the fields under the prefix of the class that extends it', () => {
+  test('[2.1.1] reads the fields under the prefix of the class that extends it', () => {
     config.load({
       sources: [
         testTool.source({
@@ -24,7 +25,7 @@ describe('[2.1] server config', () => {
         }),
       ],
     });
-    expect(config.get(TestConfig)).toMatchObject({
+    testMatch.like(config.get(TestConfig), {
       host: 'db.local',
       database: 'app',
       user: 'root',
@@ -33,20 +34,20 @@ describe('[2.1] server config', () => {
     });
   });
 
-  it("[2.1.2] has no aliases: the protocol library's variables name another server", () => {
+  test("[2.1.2] has no aliases: the protocol library's variables name another server", () => {
     config.load({
       sources: [testTool.source({ PGHOST: 'other.local', PGDATABASE: 'x', PGUSER: 'x' })],
     });
-    expect(() => config.get(TestConfig)).toThrow(ConfigLoadError);
+    assert.throws(() => config.get(TestConfig), ConfigLoadError);
   });
 });
 
 describe('[2.2] sealed fields', () => {
-  it('[2.2.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+  test('[2.2.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
     const sealed = registry
       .decoratorsOf(NewsqlServerConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
       .sort();
-    expect(sealed).toEqual(['database', 'host', 'password', 'port', 'ssl', 'user']);
+    testMatch.same(sealed, ['database', 'host', 'password', 'port', 'ssl', 'user']);
   });
 });

@@ -1,4 +1,5 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   config,
   envSource,
@@ -7,7 +8,7 @@ import {
   Sealed,
   ServiceUnavailableError,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   SqlDuplicateError,
   SqlDatabaseError,
@@ -61,35 +62,35 @@ describe('[3.1] setup', () => {
     sqls.$testReset();
   });
 
-  it('[3.1.1] is a PostgreSQL connection of its own tech, in the pool of @leyyo/sql', () => {
+  test('[3.1.1] is a PostgreSQL connection of its own tech, in the pool of @leyyo/sql', () => {
     const db = NewsqlYugabytedb.create('yb').configure(SQL).attach();
-    expect(db).toBeInstanceOf(NewsqlYugabytedb);
-    expect(db.tech).toBe('yugabytedb');
-    expect(sqls.get(NewsqlYugabytedb, 'yb')).toBe(db);
-    expect(sqls.get(SqlPostgres, 'yb')).toBe(db);
+    assert.ok(db instanceof NewsqlYugabytedb);
+    assert.equal(db.tech, 'yugabytedb');
+    assert.equal(sqls.get(NewsqlYugabytedb, 'yb'), db);
+    assert.equal(sqls.get(SqlPostgres, 'yb'), db);
   });
 
-  it('[3.1.2] connects to port 5433 when none is given', async () => {
+  test('[3.1.2] connects to port 5433 when none is given', async () => {
     const open = vi
       .spyOn(SqlPostgres.prototype as unknown as Opener, 'open')
       .mockRejectedValue(new Error('stop'));
     try {
       const db = NewsqlYugabytedb.create().configure(SQL).attach();
       await db.connect().catch(() => undefined);
-      expect(open.mock.calls[0]?.[0].port).toBe(5433);
+      assert.equal(open.mock.calls[0]?.[0].port, 5433);
     } finally {
       open.mockRestore();
     }
   });
 
-  it('[3.1.3] a port of .native(...) is kept', async () => {
+  test('[3.1.3] a port of .native(...) is kept', async () => {
     const open = vi
       .spyOn(SqlPostgres.prototype as unknown as Opener, 'open')
       .mockRejectedValue(new Error('stop'));
     try {
       const db = NewsqlYugabytedb.create().configure(SQL).native({ port: 1 }).attach();
       await db.connect().catch(() => undefined);
-      expect(open.mock.calls[0]?.[0].port).toBeUndefined();
+      assert.equal(open.mock.calls[0]?.[0].port, undefined);
     } finally {
       open.mockRestore();
     }
@@ -105,7 +106,7 @@ describe('[3.2] error mapping', () => {
   const pgError = (message: string, code: string): Error =>
     Object.assign(new Error(message), { code });
 
-  it('[3.2.1] internal errors of DocDB to retry are SqlDeadlockError', () => {
+  test('[3.2.1] internal errors of DocDB to retry are SqlDeadlockError', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
     for (const message of [
       'Restart read required at: { read: ... }',
@@ -113,24 +114,25 @@ describe('[3.2] error mapping', () => {
       'Transaction 1234 conflicts with higher priority transaction: 5678',
       'Transaction aborted: kAborted',
     ]) {
-      expect(db.mapError(pgError(message, 'XX000')), message).toBeInstanceOf(SqlDeadlockError);
+      assert.ok(db.mapError(pgError(message, 'XX000')) instanceof SqlDeadlockError, message);
     }
   });
 
-  it('[3.2.2] internal errors of an unreachable tablet are SqlUnavailableError', () => {
+  test('[3.2.2] internal errors of an unreachable tablet are SqlUnavailableError', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
-    expect(db.mapError(pgError('Leader not ready to serve requests', 'XX000'))).toBeInstanceOf(
-      SqlUnavailableError,
+    assert.ok(
+      db.mapError(pgError('Leader not ready to serve requests', 'XX000')) instanceof
+        SqlUnavailableError,
     );
-    expect(db.mapError(pgError('something else', 'XX000'))).toBeInstanceOf(SqlDatabaseError);
+    assert.ok(db.mapError(pgError('something else', 'XX000')) instanceof SqlDatabaseError);
   });
 
-  it('[3.2.3] keeps the codes of PostgreSQL', () => {
+  test('[3.2.3] keeps the codes of PostgreSQL', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
-    expect(db.mapError(pgError('serialize', '40001'))).toBeInstanceOf(SqlDeadlockError);
-    expect(db.mapError(pgError('duplicate', '23505'))).toBeInstanceOf(SqlDuplicateError);
+    assert.ok(db.mapError(pgError('serialize', '40001')) instanceof SqlDeadlockError);
+    assert.ok(db.mapError(pgError('duplicate', '23505')) instanceof SqlDuplicateError);
   });
-  it('[3.2.4] an outcome that is not known (expired, ambiguous) is never SqlDeadlockError', () => {
+  test('[3.2.4] an outcome that is not known (expired, ambiguous) is never SqlDeadlockError', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
     for (const message of [
       'Transaction 1234 expired or aborted by a conflict',
@@ -138,23 +140,24 @@ describe('[3.2] error mapping', () => {
       'Operation expired: Try again',
       'Commit outcome is ambiguous',
     ]) {
-      expect(db.mapError(pgError(message, 'XX000')), message).not.toBeInstanceOf(SqlDeadlockError);
+      assert.ok(!(db.mapError(pgError(message, 'XX000')) instanceof SqlDeadlockError), message);
     }
   });
 
-  it('[3.2.5] a DocDB call that timed out is SqlTimeoutError, which leaves the connection up', () => {
+  test('[3.2.5] a DocDB call that timed out is SqlTimeoutError, which leaves the connection up', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
     for (const message of [
       'Timed out: Read RPC timed out after 60.000s',
       'Perform RPC timed out',
     ]) {
       const error = db.mapError(pgError(message, 'XX000'));
-      expect(error, message).toBeInstanceOf(SqlTimeoutError);
-      expect(error, message).not.toBeInstanceOf(ServiceUnavailableError);
+      assert.ok(error instanceof SqlTimeoutError, message);
+      assert.ok(!(error instanceof ServiceUnavailableError), message);
     }
     // A network error of a tablet server stays unavailable.
-    expect(db.mapError(pgError('Network error: connection refused', 'XX000'))).toBeInstanceOf(
-      SqlUnavailableError,
+    assert.ok(
+      db.mapError(pgError('Network error: connection refused', 'XX000')) instanceof
+        SqlUnavailableError,
     );
   });
 });
@@ -166,21 +169,21 @@ describe('[3.3] knex', () => {
     sqls.$testReset();
   });
 
-  it('[3.3.1] importing /knex registers the type of the knexes', async () => {
+  test('[3.3.1] importing /knex registers the type of the knexes', async () => {
     const entry = sqlKnexTypes.find('yugabytedb');
-    expect(entry?.packageName).toBe('@leyyo/newsql-yugabytedb');
-    expect(await entry?.load()).toBe(NewsqlYugabytedb);
+    assert.equal(entry?.packageName, '@leyyo/newsql-yugabytedb');
+    assert.equal(await entry.load(), NewsqlYugabytedb);
     const kx = SqlKnex.create('yugabytedb').configure('yugabytedb', SQL).attach();
-    expect(kx.type).toBe('yugabytedb');
+    assert.equal(kx.type, 'yugabytedb');
   });
 
-  it.skipIf(!isSet)('[3.3.2] runs on a connection of its own, read from the config', async () => {
+  test.skipIf(!isSet)('[3.3.2] runs on a connection of its own, read from the config', async () => {
     config.load({ sources: [envSource()] });
     const kx = SqlKnex.create().configure('yugabytedb').attach();
     await new SqlKnexHost().resolve();
-    expect(kx.isOwned).toBe(true);
+    assert.equal(kx.isOwned, true);
     const rows: unknown = await kx.native.raw('SELECT 1 AS one');
-    expect(rows).toBeDefined();
+    assert.notEqual(rows, undefined);
   });
 });
 
@@ -203,28 +206,28 @@ describe('[3.4] transaction retries', () => {
     sqls.$testReset();
   });
 
-  it('[3.4.1] a conflict runs the work once by default; retries runs it again', async () => {
+  test('[3.4.1] a conflict runs the work once by default; retries runs it again', async () => {
     const db = offline(NewsqlYugabytedb.create().configure(SQL).attach());
     let runs = 0;
     const work = (): Promise<never> => {
       runs++;
       return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
     };
-    await expect(db.transaction(work)).rejects.toThrow(SqlDeadlockError);
-    expect(runs).toBe(1);
+    await assert.rejects(db.transaction(work), SqlDeadlockError);
+    assert.equal(runs, 1);
     runs = 0;
-    await expect(db.transaction(work, { retries: 1 })).rejects.toThrow(SqlDeadlockError);
-    expect(runs).toBe(2);
+    await assert.rejects(db.transaction(work, { retries: 1 }), SqlDeadlockError);
+    assert.equal(runs, 2);
   });
 });
 
 describe('[3.5] sealed fields', () => {
-  it('[3.5.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+  test('[3.5.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
     const sealed = registry
       .decoratorsOf(NewsqlYugabytedbConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
       .sort();
-    expect(sealed).toEqual(['database', 'host', 'password', 'port', 'ssl', 'user']);
+    testMatch.same(sealed, ['database', 'host', 'password', 'port', 'ssl', 'user']);
   });
 });
 
@@ -233,26 +236,30 @@ describe('[3.6] only the application attaches', () => {
     sqls.$testReset();
   });
 
-  it('[3.6.1] a connection created or attached by the code of another package is refused; the application may', () => {
+  test('[3.6.1] a connection created or attached by the code of another package is refused; the application may', () => {
     packageGuard.register(
       '@test/newsql-attacher',
       new URL('./fixtures/attacher.ts', import.meta.url).href,
     );
     try {
-      expect(() => createHere('from-lib')).toThrow(
-        expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }),
+      assert.throws(
+        () => createHere('from-lib'),
+        testMatch.error({ code: 'leyyo.core.pool.attach-from-package' }),
       );
       sqls.$testReset();
-      expect(() =>
-        attachHere(
-          NewsqlYugabytedb.create('lent').configure({ host: 'db', database: 'd', user: 'u' }),
-        ),
-      ).toThrow(expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' }));
+      assert.throws(
+        () =>
+          attachHere(
+            NewsqlYugabytedb.create('lent').configure({ host: 'db', database: 'd', user: 'u' }),
+          ),
+        testMatch.error({ code: 'leyyo.core.pool.attach-from-package' }),
+      );
       sqls.$testReset();
-      expect(
+      assert.equal(
         NewsqlYugabytedb.create('own').configure({ host: 'db', database: 'd', user: 'u' }).attach()
           .name,
-      ).toBe('own');
+        'own',
+      );
     } finally {
       packageGuard.$testReset('@test/newsql-attacher');
     }
