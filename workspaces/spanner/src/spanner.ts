@@ -10,6 +10,7 @@ import {
   SqlSetup,
   SqlTimeoutError,
   SqlUnavailableError,
+  SQL_TIMEOUT_DEFAULTS,
   type SqlErrorClass,
   type SqlNativeTransaction,
   type SqlParams,
@@ -89,8 +90,11 @@ const CREDENTIAL_MESSAGES = [/default credentials/i, /unable to detect a project
  * transaction (a read-only one a strong snapshot), serializable whatever the options ask; Spanner
  * aborts one that conflicts (`SqlDeadlockError`), which runs again only when the `retries` of its
  * options say so, for work that is safe to run twice (idempotent). A batch is `batchUpdate`, a
- * stream `runStream`. The statement timeout bounds a statement, the retries of a DML statement's
- * own transaction and the wait for a schema change.
+ * stream `runStream`. The statement timeout (`SQL_TIMEOUT_DEFAULTS.statementMs`, 5 minutes, by
+ * default; `0` turns it off) bounds a statement, the begin and commit of a transaction, the retries
+ * of a DML statement's own transaction and the wait for a schema change. The wait for a session
+ * of the library's pool is bounded by `acquireTimeoutMs` (`SQL_TIMEOUT_DEFAULTS.acquireMs`, 10
+ * seconds, by default; `0` turns it off).
  */
 export class NewsqlSpanner
   extends SqlBase<Database, NewsqlSpannerOptions>
@@ -123,12 +127,15 @@ export class NewsqlSpanner
   }
 
   protected async open(options: NewsqlSpannerOptions): Promise<Database> {
-    this._timeoutMs = options.statementTimeoutMs;
+    const timeout = this._statementTimeoutOf(options);
+    this._timeoutMs = timeout > 0 ? timeout : undefined;
     const spanner = new Spanner({
       ...this._library,
       ...(options.projectId === undefined ? {} : { projectId: options.projectId }),
     });
-    const database = spanner.instance(options.instance).database(options.database);
+    const database = spanner
+      .instance(options.instance)
+      .database(options.database, { acquireTimeout: this._sessionTimeoutOf(options) });
     try {
       await database.run({ sql: 'SELECT 1', ...this._gax() });
     } catch (e) {
@@ -165,10 +172,10 @@ export class NewsqlSpanner
         // An explicit begin gives the transaction its id before the statement runs, so a failed
         // statement can be rolled back. With the default inline begin the server keeps the
         // transaction of a failed first statement until it expires, and its locks with it.
-        await tx.begin();
+        await tx.begin(this._gax().gaxOptions);
         try {
           const [rows, stats] = await tx.run(statement);
-          await tx.commit();
+          await tx.commit(this._gax());
           return { rows: rows as R[], affected: Number(String(stats.rowCountExact ?? 0)) };
         } catch (e) {
           await tx.rollback().catch(() => undefined);
@@ -204,7 +211,7 @@ export class NewsqlSpanner
     }
     const [tx] = await native.getTransaction();
     try {
-      await tx.begin();
+      await tx.begin(this._gax().gaxOptions);
     } catch (e) {
       // A transaction that never began still holds its session; ending it gives it back.
       tx.end();
@@ -225,7 +232,7 @@ export class NewsqlSpanner
         return counts.reduce((sum, count) => sum + count, 0);
       },
       commit: async () => {
-        await tx.commit();
+        await tx.commit(this._gax());
       },
       rollback: async () => {
         await tx.rollback();
@@ -380,7 +387,7 @@ export class NewsqlSpanner
   }
 
   /**
-   * Waits for a long-running operation within the statement timeout, when the options give one.
+   * Waits for a long-running operation within the statement timeout, unless it is turned off.
    * @throws {SqlTimeoutError} when it takes longer; the operation itself goes on, and the
    * connection stays up.
    */
@@ -402,7 +409,24 @@ export class NewsqlSpanner
     }
   }
 
-  /** The call options of a statement: its timeout, when the options give one. */
+  /**
+   * How long a statement may run: `statementTimeoutMs` of the options,
+   * `SQL_TIMEOUT_DEFAULTS.statementMs` without it; `0` turns it off.
+   */
+  private _statementTimeoutOf(options: NewsqlSpannerOptions): number {
+    return options.statementTimeoutMs ?? SQL_TIMEOUT_DEFAULTS.statementMs;
+  }
+
+  /**
+   * How long a caller waits for a session of the library's pool: `acquireTimeoutMs` of the options,
+   * `SQL_TIMEOUT_DEFAULTS.acquireMs` without it; `0` waits as long as it takes.
+   */
+  private _sessionTimeoutOf(options: NewsqlSpannerOptions): number {
+    const given = options.acquireTimeoutMs ?? SQL_TIMEOUT_DEFAULTS.acquireMs;
+    return given > 0 ? given : Infinity;
+  }
+
+  /** The call options of a statement: its timeout, unless it is turned off. */
   private _gax(): { gaxOptions?: { timeout: number } } {
     const timeout = this._timeoutMs;
     return timeout === undefined ? {} : { gaxOptions: { timeout } };

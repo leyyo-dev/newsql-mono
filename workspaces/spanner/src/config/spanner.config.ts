@@ -11,8 +11,16 @@ export interface NewsqlSpannerOptions {
   readonly instance: string;
   /** The database in the instance. */
   readonly database: string;
-  /** How long a statement may run. */
+  /**
+   * How long a statement, the begin and commit of a transaction, and the wait for a schema change
+   * may take; `SQL_TIMEOUT_DEFAULTS.statementMs` (5 minutes) when missing, `0` turns it off.
+   */
   readonly statementTimeoutMs?: number | undefined;
+  /**
+   * How long a caller waits for a session of the library's pool; `SQL_TIMEOUT_DEFAULTS.acquireMs`
+   * (10 seconds) when missing, `0` waits as long as it takes.
+   */
+  readonly acquireTimeoutMs?: number | undefined;
 }
 
 /**
@@ -28,6 +36,8 @@ export class NewsqlSpannerConfig implements NewsqlSpannerOptions {
   @Field('text') @Sealed() instance!: string;
   /** `NEWSQL_SPANNER_DATABASE`. */
   @Field('text') @Sealed() database!: string;
-  /** `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`. */
+  /** `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`; 5 minutes when missing, `0` turns it off. */
   @Field('integer | undefined') statementTimeoutMs: number | undefined;
+  /** `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`; 10 seconds when missing, `0` turns it off. */
+  @Field('integer | undefined') acquireTimeoutMs: number | undefined;
 }

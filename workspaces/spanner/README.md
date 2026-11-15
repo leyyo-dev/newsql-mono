@@ -58,6 +58,7 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
 | `NEWSQL_SPANNER_INSTANCE`                           | `instance`           |
 | `NEWSQL_SPANNER_DATABASE`                           | `database`           |
 | `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`               | `statementTimeoutMs` |
+| `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`                 | `acquireTimeoutMs`   |
 
 - The options name the project, the instance and the database instead of a host and a user; the
   credentials are the client's (Application Default Credentials, or `.native(...)`).
@@ -67,9 +68,12 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
 - `execute` runs a query in a single-use read-only transaction, a DML statement (`INSERT`,
   `UPDATE`, `DELETE`, with `THEN RETURN` too) in a read-write transaction of its own, and a schema
   change (`CREATE`, `ALTER`, `DROP`, ...) through `updateSchema`, waiting until it is done.
-  `statementTimeoutMs` bounds a statement, the retries of the library for a DML statement's own
-  transaction (an hour without it) and the wait for a schema change (`SqlTimeoutError` when it
-  takes longer; the change itself goes on, and the connection stays up).
+  `statementTimeoutMs` (5 minutes when missing, `0` turns it off) bounds a statement, the begin
+  and commit of a transaction, the retries of the library for a DML statement's own transaction
+  (an hour when turned off) and the wait for a schema change (`SqlTimeoutError` when it takes
+  longer; the change itself goes on, and the connection stays up). `acquireTimeoutMs` (10 seconds
+  when missing, `0` waits as long as it takes) bounds the wait for a session of the library's
+  pool.
 - `transaction(work)` is a read-write transaction of Spanner (`getTransaction`), a read-only one
   (`isReadOnly`) a strong snapshot; Spanner is serializable whatever `isolation` asks. A
   transaction Spanner aborts for a conflict (`ABORTED`) runs once by default; `retries` of its
@@ -137,6 +141,7 @@ library. The same holds in a transaction, a batch and a stream.
 | `NEWSQL_SPANNER_INSTANCE`             | text                 | (required) |        |                        |
 | `NEWSQL_SPANNER_DATABASE`             | text                 | (required) |        |                        |
 | `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS` | integer \| undefined | (optional) |        |                        |
+| `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`   | integer \| undefined | (optional) |        |                        |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

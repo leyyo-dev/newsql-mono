@@ -49,13 +49,13 @@ const reports = NewsqlCockroachdb.create('reports')
   .attach();
 ```
 
-| Key                                                                 | Field                         |
-| ------------------------------------------------------------------- | ----------------------------- |
-| `NEWSQL_COCKROACHDB_HOST`, `_PORT`, `_DATABASE`, `_USER`            | `host`, `port`, ...           |
-| `NEWSQL_COCKROACHDB_PASSWORD`                                       | `password` (secret, optional) |
-| `NEWSQL_COCKROACHDB_POOL_MIN`, `_POOL_MAX`, `_POOL_IDLE_TIMEOUT_MS` | `pool`                        |
-| `NEWSQL_COCKROACHDB_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`    | the timeouts                  |
-| `NEWSQL_COCKROACHDB_SSL`                                            | `ssl`                         |
+| Key                                                                                         | Field                                                                                          |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `NEWSQL_COCKROACHDB_HOST`, `_PORT`, `_DATABASE`, `_USER`                                    | `host`, `port`, ...                                                                            |
+| `NEWSQL_COCKROACHDB_PASSWORD`                                                               | `password` (secret, optional)                                                                  |
+| `NEWSQL_COCKROACHDB_POOL_MIN`, `_POOL_MAX`, `_POOL_IDLE_TIMEOUT_MS`                         | `pool`                                                                                         |
+| `NEWSQL_COCKROACHDB_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`, `_STREAM_IDLE_TIMEOUT_MS` | the timeouts (connect 10 s, statement 5 min, stream idle 60 s when missing; `0` turns one off) |
+| `NEWSQL_COCKROACHDB_SSL`                                                                    | `ssl`                                                                                          |
 
 - The config is its own: it has no aliases and never falls back to `SQL_POSTGRES_*`, which
   name another server. A connection named `reports` reads `NEWSQL_COCKROACHDB_REPORTS_*`.

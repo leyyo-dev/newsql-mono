@@ -216,6 +216,8 @@ interface Internals {
   _timeoutMs: number | undefined;
   run(native: unknown, sql: string, params?: unknown): Promise<unknown>;
   begin(native: unknown, options: object): Promise<unknown>;
+  _statementTimeoutOf(options: object): number;
+  _sessionTimeoutOf(options: object): number;
 }
 
 describe('[3.3] transactions', () => {
@@ -283,6 +285,34 @@ describe('[3.3] transactions', () => {
     await assert.rejects(
       internals.run.call(db, native, 'CREATE TABLE t (id INT64) PRIMARY KEY (id)'),
       SqlTimeoutError,
+    );
+  });
+
+  test('[3.3.5] the begin and the commit of a transaction get the statement timeout', async () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const internals = db as unknown as Internals;
+    internals._timeoutMs = 50;
+    const tx = {
+      begin: vi.fn(() => Promise.resolve([])),
+      commit: vi.fn(() => Promise.resolve([])),
+    };
+    const native = { getTransaction: () => Promise.resolve([tx]) };
+    const opened = (await internals.begin.call(db, native, {})) as { commit(): Promise<void> };
+    await opened.commit();
+    testMatch.same(tx.begin.mock.calls, [[{ timeout: 50 }]]);
+    testMatch.same(tx.commit.mock.calls, [[{ gaxOptions: { timeout: 50 } }]]);
+  });
+
+  test('[3.3.6] statements wait 5 minutes and sessions 10 seconds by default; 0 turns them off', () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const internals = db as unknown as Internals;
+    const options = { instance: 'i', database: 'd' };
+    assert.equal(internals._statementTimeoutOf.call(db, options), 300_000);
+    assert.equal(internals._statementTimeoutOf.call(db, { ...options, statementTimeoutMs: 0 }), 0);
+    assert.equal(internals._sessionTimeoutOf.call(db, options), 10_000);
+    assert.equal(
+      internals._sessionTimeoutOf.call(db, { ...options, acquireTimeoutMs: 0 }),
+      Infinity,
     );
   });
 });

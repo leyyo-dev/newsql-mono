@@ -49,13 +49,13 @@ const reports = NewsqlTidb.create('reports')
   .attach();
 ```
 
-| Key                                                          | Field                         |
-| ------------------------------------------------------------ | ----------------------------- |
-| `NEWSQL_TIDB_HOST`, `_PORT`, `_DATABASE`, `_USER`            | `host`, `port`, ...           |
-| `NEWSQL_TIDB_PASSWORD`                                       | `password` (secret, optional) |
-| `NEWSQL_TIDB_POOL_MIN`, `_POOL_MAX`, `_POOL_IDLE_TIMEOUT_MS` | `pool`                        |
-| `NEWSQL_TIDB_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`    | the timeouts                  |
-| `NEWSQL_TIDB_SSL`                                            | `ssl`                         |
+| Key                                                                                  | Field                                                                                          |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `NEWSQL_TIDB_HOST`, `_PORT`, `_DATABASE`, `_USER`                                    | `host`, `port`, ...                                                                            |
+| `NEWSQL_TIDB_PASSWORD`                                                               | `password` (secret, optional)                                                                  |
+| `NEWSQL_TIDB_POOL_MIN`, `_POOL_MAX`, `_POOL_IDLE_TIMEOUT_MS`                         | `pool`                                                                                         |
+| `NEWSQL_TIDB_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`, `_STREAM_IDLE_TIMEOUT_MS` | the timeouts (connect 10 s, statement 5 min, stream idle 60 s when missing; `0` turns one off) |
+| `NEWSQL_TIDB_SSL`                                                                    | `ssl`                                                                                          |
 
 - The config is its own: it has no aliases and never falls back to `SQL_MYSQL_*`, which
   name another server. A connection named `reports` reads `NEWSQL_TIDB_REPORTS_*`.
@@ -78,19 +78,20 @@ const reports = NewsqlTidb.create('reports')
 
 ## Environment variables
 
-| Key                                | Type                 | Default    | Secret | Aliases |
-| ---------------------------------- | -------------------- | ---------- | ------ | ------- |
-| `NEWSQL_TIDB_HOST`                 | text                 | (required) |        |         |
-| `NEWSQL_TIDB_PORT`                 | integer \| undefined | (optional) |        |         |
-| `NEWSQL_TIDB_DATABASE`             | text                 | (required) |        |         |
-| `NEWSQL_TIDB_USER`                 | text                 | (required) |        |         |
-| `NEWSQL_TIDB_PASSWORD`             | text \| undefined    | (optional) | secret |         |
-| `NEWSQL_TIDB_POOL_MIN`             | number \| undefined  | (optional) |        |         |
-| `NEWSQL_TIDB_POOL_MAX`             | number \| undefined  | (optional) |        |         |
-| `NEWSQL_TIDB_POOL_IDLE_TIMEOUT_MS` | number \| undefined  | (optional) |        |         |
-| `NEWSQL_TIDB_CONNECT_TIMEOUT_MS`   | integer \| undefined | (optional) |        |         |
-| `NEWSQL_TIDB_STATEMENT_TIMEOUT_MS` | integer \| undefined | (optional) |        |         |
-| `NEWSQL_TIDB_SSL`                  | boolean \| undefined | (optional) |        |         |
+| Key                                  | Type                 | Default    | Secret | Aliases |
+| ------------------------------------ | -------------------- | ---------- | ------ | ------- |
+| `NEWSQL_TIDB_HOST`                   | text                 | (required) |        |         |
+| `NEWSQL_TIDB_PORT`                   | integer \| undefined | (optional) |        |         |
+| `NEWSQL_TIDB_DATABASE`               | text                 | (required) |        |         |
+| `NEWSQL_TIDB_USER`                   | text                 | (required) |        |         |
+| `NEWSQL_TIDB_PASSWORD`               | text \| undefined    | (optional) | secret |         |
+| `NEWSQL_TIDB_POOL_MIN`               | number \| undefined  | (optional) |        |         |
+| `NEWSQL_TIDB_POOL_MAX`               | number \| undefined  | (optional) |        |         |
+| `NEWSQL_TIDB_POOL_IDLE_TIMEOUT_MS`   | number \| undefined  | (optional) |        |         |
+| `NEWSQL_TIDB_CONNECT_TIMEOUT_MS`     | integer \| undefined | (optional) |        |         |
+| `NEWSQL_TIDB_STATEMENT_TIMEOUT_MS`   | integer \| undefined | (optional) |        |         |
+| `NEWSQL_TIDB_STREAM_IDLE_TIMEOUT_MS` | integer \| undefined | (optional) |        |         |
+| `NEWSQL_TIDB_SSL`                    | boolean \| undefined | (optional) |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

@@ -40,6 +40,25 @@ describe('[2.1] server config', () => {
     });
     assert.throws(() => config.get(TestConfig), ConfigLoadError);
   });
+
+  test('[2.1.3] reads the timeouts, the stream idle timeout too; missing ones stay to the driver defaults', () => {
+    config.load({
+      sources: [
+        testTool.source({
+          NSQLT_HOST: 'db.local',
+          NSQLT_DATABASE: 'app',
+          NSQLT_USER: 'root',
+          NSQLT_STREAM_IDLE_TIMEOUT_MS: '0',
+          NSQLT_STATEMENT_TIMEOUT_MS: '120000',
+        }),
+      ],
+    });
+    testMatch.like(config.get(TestConfig), {
+      connectTimeoutMs: undefined,
+      statementTimeoutMs: 120_000,
+      streamIdleTimeoutMs: 0,
+    });
+  });
 });
 
 describe('[2.2] sealed fields', () => {

@@ -3,7 +3,9 @@ import { SqlPoolConfig, type SqlServerOptions } from '@leyyo/sql';
 
 /**
  * The fields of a NewSQL server's config, `<PREFIX>_HOST`, `_PORT`, `_DATABASE`, `_USER`,
- * `_PASSWORD`, `_POOL_*`, `_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`, `_SSL`. A driver's config
+ * `_PASSWORD`, `_POOL_*`, `_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`, `_STREAM_IDLE_TIMEOUT_MS`,
+ * `_SSL`. A timeout left out takes its default of `SQL_TIMEOUT_DEFAULTS` (connect 10 s, statement 5
+ * min, stream idle 60 s); `0` turns it off. A driver's config
  * class extends it under its own `@Config`. It has no aliases: the variables of the protocol's
  * library (`PGHOST`, ...) name another server.
  */
@@ -20,10 +22,15 @@ export class NewsqlServerConfig implements SqlServerOptions {
   @Field('text | undefined') @Secret() @Sealed() password: string | undefined;
   /** The pool of connections. */
   @Field(SqlPoolConfig) pool!: SqlPoolConfig;
-  /** How long opening a connection may take. */
+  /** How long opening a connection may take; 10 seconds when missing, `0` turns it off. */
   @Field('integer | undefined') connectTimeoutMs: number | undefined;
-  /** How long a statement may run. */
+  /** How long a statement may run; 5 minutes when missing, `0` turns it off. */
   @Field('integer | undefined') statementTimeoutMs: number | undefined;
+  /**
+   * How long a stream waits for its reader to take the next row before it ends and gives its
+   * connection back; 60 seconds when missing, `0` turns it off.
+   */
+  @Field('integer | undefined') streamIdleTimeoutMs: number | undefined;
   /** Whether the connection is encrypted. */
   @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
 }

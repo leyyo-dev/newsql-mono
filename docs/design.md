@@ -62,9 +62,15 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
   and TiDB by default take none.
 - The setups of the wire-protocol drivers extend the parent's setup and only narrow the type
   `.attach()` returns. A port given by the options or by `.native(...)` wins over the default.
-- Spanner's options (`projectId`, `instance`, `database`, `statementTimeoutMs`) replace a host,
-  a user and a password; the credentials are the client's. `GOOGLE_CLOUD_PROJECT` is the alias of
-  its project.
+- Spanner's options (`projectId`, `instance`, `database`, `statementTimeoutMs`,
+  `acquireTimeoutMs`) replace a host, a user and a password; the credentials are the client's.
+  `GOOGLE_CLOUD_PROJECT` is the alias of its project.
+- Every driver has default time limits (`dsr.10.3`), the ceilings of `SQL_TIMEOUT_DEFAULTS` of
+  `@leyyo/sql`, and `0` turns one off: the wire-protocol drivers take connect (10 s), acquire
+  (10 s), statement (5 min) and stream idle (60 s) from `NewsqlServerConfig`; Spanner bounds a
+  statement, the begin and commit of a transaction, a DML statement's own retries and the wait for
+  a schema change with `statementTimeoutMs` (5 min) and the wait for a session with
+  `acquireTimeoutMs` (10 s).
 - `sqls.get(SqlPostgres, name)` finds a CockroachDB or YugabyteDB connection too: they are
   `SqlPostgres`es.
 
@@ -112,6 +118,10 @@ that cannot be reached is `SqlUnavailableError` (503); a busy moment never takes
   only its own classes, so the base defines `NewsqlQuotaError extends TooManyRequestsError`, and
   `NewsqlSpanner.mapError` gives it for `RESOURCE_EXHAUSTED` and `NewsqlTidb.mapError` for a
   busy TiKV (9003) before the mapping of `@leyyo/sql`.
-  When `@leyyo/sql` gets a class of its own (`SqlQuotaError`), Spanner moves to it.
+  `@leyyo/sql` has `SqlQuotaError` in its source now, not yet in a published version; once one is
+  published and the ranges take it, `NewsqlQuotaError` extends it (both `instanceof` hold, the
+  name and the 429 stay), so the wire-protocol drivers and Spanner and TiDB answer alike.
+- The error classes of the base live in `src/errors/` (`newsql-quota.error.ts`), like those of
+  `@leyyo/sql`; the package exports them from its root only.
 - Spanner `UNAVAILABLE`, a YugabyteDB tablet without a leader or a DocDB network error stay
   `SqlUnavailableError`.
