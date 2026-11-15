@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/newsql-tidb",
-  "version": "4.1.16",
+  "version": "4.1.17",
   "description": "The TiDB driver of the Leyyo SQL base, on the mysql2 of @leyyo/sql-mysql",
   "keywords": [
     "leyyo",
@@ -64,7 +64,7 @@
     "@leyyo/core": "^4.1.221",
     "@leyyo/sql": "^4.1.33",
     "@leyyo/sql-mysql": "^4.1.33",
-    "@leyyo/newsql": "^4.1.1",
+    "@leyyo/newsql": "^4.1.15",
     "@leyyo/sql-knex": "^4.1.33"
   },
   "devDependencies": {
