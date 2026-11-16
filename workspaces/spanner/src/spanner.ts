@@ -1,5 +1,5 @@
-import { BaseError, DeveloperError } from '@leyyo/core';
-import { NewsqlQuotaError, type NewsqlBase } from '@leyyo/newsql';
+import { BaseError, DeveloperError, logger } from '@leyyo/core';
+import { NewsqlQuotaError, type NewsqlBase, newsqlLimits } from '@leyyo/newsql';
 import {
   SqlAuthenticationError,
   SqlBase,
@@ -34,6 +34,27 @@ export class NewsqlSpannerSetup extends SqlSetup<
   NewsqlSpannerOptions,
   SpannerOptions
 > {}
+
+/**
+ * How long the wait for a schema change may take by default: a change and its backfill can run far
+ * longer than a statement, so it has a ceiling of its own.
+ */
+const SCHEMA_TIMEOUT_MS = 30 * 60_000;
+
+/** How long cancelling a schema change that ran past its timeout may take by default. */
+const CANCEL_TIMEOUT_MS = 5_000;
+
+/**
+ * gRPC codes of a cancel whose operation is gone or already done (NOT_FOUND, FAILED_PRECONDITION):
+ * nothing is left to stop, so they are not logged.
+ */
+const CANCEL_GONE = new Set([5, 9]);
+
+/** The long-running operation of a schema change: the wait for its end, and its cancel. */
+interface SchemaChange {
+  promise(): Promise<unknown>;
+  cancel(): Promise<unknown>;
+}
 
 /** The first words of a schema change, run through `updateSchema`. */
 const DDL = new Set(['CREATE', 'ALTER', 'DROP', 'GRANT', 'REVOKE', 'RENAME', 'ANALYZE']);
@@ -91,8 +112,11 @@ const CREDENTIAL_MESSAGES = [/default credentials/i, /unable to detect a project
  * aborts one that conflicts (`SqlDeadlockError`), which runs again only when the `retries` of its
  * options say so, for work that is safe to run twice (idempotent). A batch is `batchUpdate`, a
  * stream `runStream`. The statement timeout (`SQL_TIMEOUT_DEFAULTS.statementMs`, 5 minutes, by
- * default; `0` turns it off) bounds a statement, the begin and commit of a transaction, the retries
- * of a DML statement's own transaction and the wait for a schema change. The wait for a session
+ * default; `0` turns it off) bounds a statement, the begin and commit of a transaction and the
+ * retries of a DML statement's own transaction, and goes to the server as the call's deadline,
+ * so Spanner stops a statement that runs past it; the schema timeout (30 minutes by default; `0`
+ * turns it off) bounds the wait for a schema change and its backfill, which is cancelled on the
+ * server when it runs past it. The wait for a session
  * of the library's pool is bounded by `acquireTimeoutMs` (`SQL_TIMEOUT_DEFAULTS.acquireMs`, 10
  * seconds, by default; `0` turns it off).
  */
@@ -106,6 +130,8 @@ export class NewsqlSpanner
   /** The errors the work of a transaction threw itself; never mapped by their gRPC code. */
   private readonly _workErrors = new WeakSet<object>();
   private _timeoutMs: number | undefined;
+  private _schemaTimeoutMs: number | undefined;
+  private _cancelTimeoutMs: number | undefined = CANCEL_TIMEOUT_MS;
   private _spanner: Spanner | undefined;
 
   /** The setup of a Spanner database. */
@@ -123,12 +149,20 @@ export class NewsqlSpanner
     library: SpannerOptions | undefined,
   ) {
     super('spanner', name, settings, library);
+    // Options given in code are checked at attach; a config section checks itself at its load.
+    if ('options' in settings) {
+      newsqlLimits.check(settings.options);
+    }
     this._library = library ?? {};
   }
 
   protected async open(options: NewsqlSpannerOptions): Promise<Database> {
     const timeout = this._statementTimeoutOf(options);
     this._timeoutMs = timeout > 0 ? timeout : undefined;
+    const schemaTimeout = this._schemaTimeoutOf(options);
+    this._schemaTimeoutMs = schemaTimeout > 0 ? schemaTimeout : undefined;
+    const cancelTimeout = this._cancelTimeoutOf(options);
+    this._cancelTimeoutMs = cancelTimeout > 0 ? cancelTimeout : undefined;
     const spanner = new Spanner({
       ...this._library,
       ...(options.projectId === undefined ? {} : { projectId: options.projectId }),
@@ -162,7 +196,7 @@ export class NewsqlSpanner
     const word = this._firstWordOf(sql);
     if (DDL.has(word)) {
       const [operation] = await native.updateSchema(sql);
-      await this._bounded(operation.promise());
+      await this._bounded(operation);
       return { rows: [], affected: 0 };
     }
     if (DML.has(word)) {
@@ -204,7 +238,7 @@ export class NewsqlSpanner
           return { rows: rows as never[], affected: 0 };
         },
         stream: (sql, params) =>
-          snapshot.runStream(this._statementOf(sql, params)) as AsyncIterable<never>,
+          this._rows<never>(() => snapshot.runStream(this._statementOf(sql, params))),
         commit: end,
         rollback: end,
       };
@@ -226,9 +260,15 @@ export class NewsqlSpanner
           affected: isWrite ? Number(String(stats.rowCountExact ?? 0)) : 0,
         };
       },
-      stream: (sql, params) => tx.runStream(this._statementOf(sql, params)) as AsyncIterable<never>,
+      stream: (sql, params) =>
+        this._rows<never>(() => tx.runStream(this._statementOf(sql, params))),
       batch: async (sql, paramSets) => {
-        const [counts] = await tx.batchUpdate(paramSets.map((p) => this._statementOf(sql, p)));
+        // The statements' own call options are not read by a batch; its deadline is given here,
+        // so the server stops a batch that runs past the statement timeout.
+        const [counts] = await tx.batchUpdate(
+          paramSets.map((p) => this._statementOf(sql, p)),
+          this._gax(),
+        );
         return counts.reduce((sum, count) => sum + count, 0);
       },
       commit: async () => {
@@ -249,7 +289,20 @@ export class NewsqlSpanner
     sql: string,
     params?: SqlParams,
   ): AsyncGenerator<R> {
-    const stream = native.runStream(this._statementOf(sql, params));
+    yield* this._rows<R>(() => native.runStream(this._statementOf(sql, params)));
+  }
+
+  /**
+   * The rows of a stream of the library, opened only when the reader reads: a stream opened
+   * earlier (when `tx.stream(...)` is called) would start its request at once, and an error of it
+   * before the reader iterates would find no listener and end the process. Ended (`destroy`) when
+   * the reader stops or the stream fails.
+   * @yields {R} Each row as it comes.
+   */
+  private async *_rows<R>(
+    open: () => AsyncIterable<unknown> & { destroy(): unknown },
+  ): AsyncGenerator<R> {
+    const stream = open();
     try {
       for await (const row of stream) {
         yield row as R;
@@ -387,23 +440,60 @@ export class NewsqlSpanner
   }
 
   /**
-   * Waits for a long-running operation within the statement timeout, unless it is turned off.
-   * @throws {SqlTimeoutError} when it takes longer; the operation itself goes on, and the
-   * connection stays up.
+   * Waits for a schema change within the schema timeout, unless it is turned off. A change that
+   * runs past it is cancelled on the server (`_cancel`) without the caller waiting for it: waiting
+   * only gave up on the change, whose backfill would go on.
+   * @throws {SqlTimeoutError} when it takes longer; the connection stays up.
    */
-  private async _bounded<T>(done: Promise<T>): Promise<T> {
-    const timeout = this._timeoutMs;
+  private async _bounded(operation: SchemaChange): Promise<void> {
+    const done = operation.promise();
+    const timeout = this._schemaTimeoutMs;
     if (timeout === undefined) {
-      return done;
+      await done;
+      return;
     }
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         reject(new SqlTimeoutError({ database: this.name, op: 'schema-change' }));
+        void this._cancel(operation);
       }, timeout);
     });
     try {
-      return await Promise.race([done, late]);
+      await Promise.race([done, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Cancels a schema change that ran past the schema timeout (`CancelOperation`), so Spanner stops
+   * it and its backfill (one statement per change, so nothing of it stays half done), within
+   * `cancelTimeoutMs` (5 s by default, `0` for no limit). It never rejects: a failure is logged as
+   * a warning; an operation that is gone or already done is no failure.
+   */
+  private async _cancel(operation: SchemaChange): Promise<void> {
+    const limit = this._cancelTimeoutMs;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const cancelled = operation.cancel();
+      await (limit === undefined
+        ? cancelled
+        : Promise.race([
+            cancelled,
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(() => {
+                reject(new SqlTimeoutError({ database: this.name, op: 'cancel-schema-change' }));
+              }, limit);
+            }),
+          ]));
+    } catch (e) {
+      const code = this._grpcCodeOf(e);
+      if (code === undefined || !CANCEL_GONE.has(code)) {
+        logger.named(this).warn('A timed-out schema change could not be stopped on the server', e, {
+          database: this.name,
+        });
+      }
     } finally {
       clearTimeout(timer);
     }
@@ -415,6 +505,22 @@ export class NewsqlSpanner
    */
   private _statementTimeoutOf(options: NewsqlSpannerOptions): number {
     return options.statementTimeoutMs ?? SQL_TIMEOUT_DEFAULTS.statementMs;
+  }
+
+  /**
+   * How long the wait for a schema change may take: `schemaTimeoutMs` of the options, 30 minutes
+   * without it; `0` turns it off.
+   */
+  private _schemaTimeoutOf(options: NewsqlSpannerOptions): number {
+    return options.schemaTimeoutMs ?? SCHEMA_TIMEOUT_MS;
+  }
+
+  /**
+   * How long cancelling a schema change that ran past its timeout may take: `cancelTimeoutMs` of
+   * the options, 5 seconds without it; `0` turns the limit off.
+   */
+  private _cancelTimeoutOf(options: NewsqlSpannerOptions): number {
+    return options.cancelTimeoutMs ?? CANCEL_TIMEOUT_MS;
   }
 
   /**

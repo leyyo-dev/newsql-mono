@@ -1,4 +1,5 @@
 import { Alias, Config, Field, Sealed } from '@leyyo/core';
+import { newsqlLimits } from '@leyyo/newsql';
 
 /** The FQN of `NewsqlSpannerConfig`, its token in `.configure(...)`. */
 export const NEWSQL_SPANNER_CONFIG = 'leyyo.newsql.spanner.NewsqlSpannerConfig';
@@ -12,15 +13,27 @@ export interface NewsqlSpannerOptions {
   /** The database in the instance. */
   readonly database: string;
   /**
-   * How long a statement, the begin and commit of a transaction, and the wait for a schema change
-   * may take; `SQL_TIMEOUT_DEFAULTS.statementMs` (5 minutes) when missing, `0` turns it off.
+   * How long a statement and the begin and commit of a transaction may take;
+   * `SQL_TIMEOUT_DEFAULTS.statementMs` (5 minutes) when missing, `0` turns it off.
    */
   readonly statementTimeoutMs?: number | undefined;
+  /**
+   * How long the wait for a schema change (`CREATE`, `ALTER`, `DROP`, ...) may take: a change and
+   * its backfill (a new index or a check over a large table) can run far longer than a statement;
+   * 30 minutes when missing, `0` turns it off.
+   */
+  readonly schemaTimeoutMs?: number | undefined;
   /**
    * How long a caller waits for a session of the library's pool; `SQL_TIMEOUT_DEFAULTS.acquireMs`
    * (10 seconds) when missing, `0` waits as long as it takes.
    */
   readonly acquireTimeoutMs?: number | undefined;
+  /**
+   * How long cancelling a schema change that ran past `schemaTimeoutMs` may take (its
+   * `CancelOperation` call), so the change and its backfill stop on the server; 5 seconds when
+   * missing, `0` turns the limit off.
+   */
+  readonly cancelTimeoutMs?: number | undefined;
 }
 
 /**
@@ -28,7 +41,11 @@ export interface NewsqlSpannerOptions {
  * (`.configure(NEWSQL_SPANNER_CONFIG)`). The project falls back to `GOOGLE_CLOUD_PROJECT`, which
  * the client library reads too. The credentials and `SPANNER_EMULATOR_HOST` stay the library's.
  */
-@Config(NEWSQL_SPANNER_CONFIG, { prefix: 'NEWSQL_SPANNER', onDemand: true })
+@Config(NEWSQL_SPANNER_CONFIG, {
+  prefix: 'NEWSQL_SPANNER',
+  onDemand: true,
+  validate: (values) => newsqlLimits.check(values),
+})
 export class NewsqlSpannerConfig implements NewsqlSpannerOptions {
   /** `NEWSQL_SPANNER_PROJECT_ID`, or `GOOGLE_CLOUD_PROJECT`. */
   @Field('text | undefined') @Alias('GOOGLE_CLOUD_PROJECT') @Sealed() projectId: string | undefined;
@@ -38,6 +55,10 @@ export class NewsqlSpannerConfig implements NewsqlSpannerOptions {
   @Field('text') @Sealed() database!: string;
   /** `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`; 5 minutes when missing, `0` turns it off. */
   @Field('integer | undefined') statementTimeoutMs: number | undefined;
+  /** `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`; 30 minutes when missing, `0` turns it off. */
+  @Field('integer | undefined') schemaTimeoutMs: number | undefined;
   /** `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`; 10 seconds when missing, `0` turns it off. */
   @Field('integer | undefined') acquireTimeoutMs: number | undefined;
+  /** `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`; 5 seconds when missing, `0` turns it off. */
+  @Field('integer | undefined') cancelTimeoutMs: number | undefined;
 }

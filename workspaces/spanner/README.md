@@ -58,7 +58,9 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
 | `NEWSQL_SPANNER_INSTANCE`                           | `instance`           |
 | `NEWSQL_SPANNER_DATABASE`                           | `database`           |
 | `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`               | `statementTimeoutMs` |
+| `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`                  | `schemaTimeoutMs`    |
 | `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`                 | `acquireTimeoutMs`   |
+| `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`                  | `cancelTimeoutMs`    |
 
 - The options name the project, the instance and the database instead of a host and a user; the
   credentials are the client's (Application Default Credentials, or `.native(...)`).
@@ -69,9 +71,15 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
   `UPDATE`, `DELETE`, with `THEN RETURN` too) in a read-write transaction of its own, and a schema
   change (`CREATE`, `ALTER`, `DROP`, ...) through `updateSchema`, waiting until it is done.
   `statementTimeoutMs` (5 minutes when missing, `0` turns it off) bounds a statement, the begin
-  and commit of a transaction, the retries of the library for a DML statement's own transaction
-  (an hour when turned off) and the wait for a schema change (`SqlTimeoutError` when it takes
-  longer; the change itself goes on, and the connection stays up). `acquireTimeoutMs` (10 seconds
+  and commit of a transaction and the retries of the library for a DML statement's own
+  transaction (an hour when turned off); it is the deadline of the gRPC call (a batch too), so
+  Spanner itself stops a statement that runs past it, and a stream broken off cancels its call.
+  `schemaTimeoutMs` (30 minutes when missing, `0` turns it off) bounds the wait for a schema
+  change, whose backfill (a new index over a large table) can run far longer than a statement
+  (`SqlTimeoutError` when it takes longer, and the connection stays up). A change past it is
+  cancelled on the server (`CancelOperation`) without the caller waiting, within `cancelTimeoutMs`
+  (5 seconds when missing, `0` turns the limit off); a cancel that fails is logged as a warning.
+  A change that finished before the cancel arrived stays. `acquireTimeoutMs` (10 seconds
   when missing, `0` waits as long as it takes) bounds the wait for a session of the library's
   pool.
 - `transaction(work)` is a read-write transaction of Spanner (`getTransaction`), a read-only one
@@ -141,7 +149,9 @@ library. The same holds in a transaction, a batch and a stream.
 | `NEWSQL_SPANNER_INSTANCE`             | text                 | (required) |        |                        |
 | `NEWSQL_SPANNER_DATABASE`             | text                 | (required) |        |                        |
 | `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS` | integer \| undefined | (optional) |        |                        |
+| `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`    | integer \| undefined | (optional) |        |                        |
 | `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`   | integer \| undefined | (optional) |        |                        |
+| `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`    | integer \| undefined | (optional) |        |                        |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

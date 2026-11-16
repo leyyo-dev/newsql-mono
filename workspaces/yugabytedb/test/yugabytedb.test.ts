@@ -13,6 +13,7 @@ import {
   SqlDuplicateError,
   SqlDatabaseError,
   SqlDeadlockError,
+  SqlQuotaError,
   SqlTimeoutError,
   SqlUnavailableError,
   sqls,
@@ -160,6 +161,16 @@ describe('[3.2] error mapping', () => {
         SqlUnavailableError,
     );
   });
+
+  test('[3.2.6] a limit of the server (SQLSTATE class 53) is SqlQuotaError (429), which leaves the connection up', () => {
+    const db = NewsqlYugabytedb.create().configure(SQL).attach();
+    // too_many_connections (ysql_max_connections), out_of_memory, disk_full
+    for (const code of ['53300', '53200', '53100']) {
+      const error = db.mapError(pgError('limit', code));
+      assert.ok(error instanceof SqlQuotaError, code);
+      assert.ok(!(error instanceof ServiceUnavailableError), code);
+    }
+  });
 });
 
 describe('[3.3] knex', () => {
@@ -263,5 +274,94 @@ describe('[3.6] only the application attaches', () => {
     } finally {
       packageGuard.$testReset('@test/newsql-attacher');
     }
+  });
+});
+
+/** The pool config of `@leyyo/sql-postgres`, which the statement timeout tests read. */
+interface PoolConfigOf {
+  _configOf(options: SqlServerOptions): { readonly statement_timeout?: number };
+}
+
+describe('[3.7] a timed-out statement is stopped on the server', () => {
+  afterEach(() => {
+    config.$testReset();
+    sqls.$testReset();
+  });
+
+  test('[3.7.1] the statement timeout goes to the server as statement_timeout, which cancels the statement itself', () => {
+    const db = NewsqlYugabytedb.create().configure(SQL).attach() as unknown as PoolConfigOf;
+    assert.equal(db._configOf(SQL).statement_timeout, 300_000);
+    assert.equal(db._configOf({ ...SQL, statementTimeoutMs: 1_234 }).statement_timeout, 1_234);
+    assert.equal(db._configOf({ ...SQL, statementTimeoutMs: 0 }).statement_timeout, 0);
+  });
+
+  test.skipIf(!isSet)(
+    '[3.7.2] a statement past statementTimeoutMs is cancelled by YugabyteDB itself',
+    async () => {
+      config.load({ sources: [envSource()] });
+      const { host, port, database, user, password } = config.get(NewsqlYugabytedbConfig);
+      const db = NewsqlYugabytedb.create('timeout')
+        .configure({ host, port, database, user, password, statementTimeoutMs: 500 })
+        .attach();
+      await db.connect();
+      try {
+        const { rows } = await db.execute<{ statement_timeout: string }>('SHOW statement_timeout');
+        assert.equal(rows[0]?.statement_timeout, '500ms');
+        const started = Date.now();
+        await assert.rejects(db.execute('SELECT pg_sleep(5)'), SqlTimeoutError);
+        // The server answered with its own cancel (57014), long before the sleep would end.
+        assert.ok(Date.now() - started < 3_000);
+      } finally {
+        await db.close();
+      }
+    },
+  );
+});
+
+describe('[3.8] settings out of range', () => {
+  afterEach(() => {
+    sqls.$testReset();
+    config.$testReset();
+  });
+
+  test('[3.8.1] a time outside 0..2147483647 ms, a fraction or a negative count is refused in the options and at the config load', () => {
+    for (const options of [
+      { statementTimeoutMs: -1 },
+      { statementTimeoutMs: 2_147_483_648 },
+      { connectTimeoutMs: 1.5 },
+      { pool: { acquireTimeoutMs: Number.NaN } },
+      { pool: { min: 5, max: 2 } },
+    ]) {
+      assert.throws(
+        () =>
+          NewsqlYugabytedb.create('bad')
+            .configure({ ...SQL, ...options })
+            .attach(),
+        testMatch.error({ code: 'leyyo.sql.invalid-options' }),
+        JSON.stringify(options),
+      );
+      sqls.$testReset();
+    }
+    assert.ok(
+      NewsqlYugabytedb.create('edge')
+        .configure({ ...SQL, ...{ statementTimeoutMs: 0, connectTimeoutMs: 2_147_483_647 } })
+        .attach(),
+    );
+    config.load({
+      sources: [
+        testTool.source(
+          {
+            ...{
+              NEWSQL_YUGABYTEDB_HOST: 'db',
+              NEWSQL_YUGABYTEDB_DATABASE: 'x',
+              NEWSQL_YUGABYTEDB_USER: 'x',
+            },
+            NEWSQL_YUGABYTEDB_STATEMENT_TIMEOUT_MS: '2147483648',
+          },
+          'env',
+        ),
+      ],
+    });
+    assert.throws(() => config.get(NewsqlYugabytedbConfig));
   });
 });

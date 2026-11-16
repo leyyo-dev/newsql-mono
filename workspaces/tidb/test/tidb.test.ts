@@ -220,3 +220,93 @@ describe('[3.6] only the application attaches', () => {
     }
   });
 });
+
+/** Whether the installed `@leyyo/sql-mysql` stops a timed-out statement on the server. */
+const hasKill = typeof (SqlMysql.prototype as { killQuery?: unknown }).killQuery === 'function';
+
+describe('[3.7] a timed-out statement is stopped on the server', () => {
+  afterEach(() => {
+    config.$testReset();
+    sqls.$testReset();
+  });
+
+  test('[3.7.1] the config reads the kill timeout; a missing one stays to the default of @leyyo/sql-mysql', () => {
+    const keys = { NEWSQL_TIDB_HOST: 'db', NEWSQL_TIDB_DATABASE: 'd', NEWSQL_TIDB_USER: 'u' };
+    config.load({ sources: [testTool.source({ ...keys, NEWSQL_TIDB_KILL_TIMEOUT_MS: '0' })] });
+    assert.equal(config.get(NewsqlTidbConfig).killTimeoutMs, 0);
+    config.$testReset();
+    config.load({ sources: [testTool.source(keys)] });
+    assert.equal(config.get(NewsqlTidbConfig).killTimeoutMs, undefined);
+  });
+
+  // TiDB answers KILL QUERY on any of its servers (global kill, on by default since 6.1); the kill
+  // itself comes with the release of @leyyo/sql-mysql that has `killQuery`.
+  test.skipIf(!isSet || !hasKill)(
+    '[3.7.2] a statement past statementTimeoutMs no longer runs on TiDB',
+    async () => {
+      config.load({ sources: [envSource()] });
+      const { host, port, database, user, password } = config.get(NewsqlTidbConfig);
+      const db = NewsqlTidb.create('kill')
+        .configure({ host, port, database, user, password, statementTimeoutMs: 300 })
+        .attach();
+      await db.connect();
+      const marker = `leyyo_kill_${String(process.pid)}`;
+      try {
+        await assert.rejects(db.execute(`SELECT SLEEP(10) AS ${marker}`), SqlTimeoutError);
+        let running = 1;
+        for (let attempt = 0; attempt < 30 && running > 0; attempt++) {
+          await testTool.settle(100);
+          const { rows } = await db.execute<{ Info: string | null }>('SHOW PROCESSLIST');
+          running = rows.filter((r) => r.Info?.includes(marker) === true).length;
+        }
+        assert.equal(running, 0);
+      } finally {
+        await db.close();
+      }
+    },
+  );
+});
+
+describe('[3.8] settings out of range', () => {
+  afterEach(() => {
+    sqls.$testReset();
+    config.$testReset();
+  });
+
+  test('[3.8.1] a time outside 0..2147483647 ms, a fraction or a negative count is refused in the options and at the config load', () => {
+    for (const options of [
+      { statementTimeoutMs: -1 },
+      { statementTimeoutMs: 2_147_483_648 },
+      { connectTimeoutMs: 1.5 },
+      { pool: { acquireTimeoutMs: Number.NaN } },
+      { pool: { min: 5, max: 2 } },
+    ]) {
+      assert.throws(
+        () =>
+          NewsqlTidb.create('bad')
+            .configure({ ...SQL, ...options })
+            .attach(),
+        testMatch.error({ code: 'leyyo.sql.invalid-options' }),
+        JSON.stringify(options),
+      );
+      sqls.$testReset();
+    }
+    assert.ok(
+      NewsqlTidb.create('edge')
+        .configure({ ...SQL, ...{ statementTimeoutMs: 0, connectTimeoutMs: 2_147_483_647 } })
+        .attach(),
+    );
+    config.load({
+      sources: [
+        testTool.source(
+          {
+            ...{ NEWSQL_TIDB_HOST: 'db', NEWSQL_TIDB_DATABASE: 'x', NEWSQL_TIDB_USER: 'x' },
+            NEWSQL_TIDB_STATEMENT_TIMEOUT_MS: '2147483648',
+          },
+          'env',
+        ),
+      ],
+    });
+    assert.throws(() => config.get(NewsqlTidbConfig));
+  });
+});

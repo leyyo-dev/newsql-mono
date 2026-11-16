@@ -1,5 +1,5 @@
-import { Config } from '@leyyo/core';
-import { NewsqlServerConfig } from '@leyyo/newsql';
+import { Config, Field } from '@leyyo/core';
+import { newsqlLimits, NewsqlServerConfig } from '@leyyo/newsql';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
 
 /** The FQN of `NewsqlTidbConfig`, its token in `.configure(...)`. */
@@ -12,5 +12,17 @@ export type NewsqlTidbOptions = SqlMysqlOptions;
  * The config of a TiDB connection, `NEWSQL_TIDB_*`, read only when a connection uses it
  * (`.configure(NEWSQL_TIDB_CONFIG)`). The port is 4000 when `NEWSQL_TIDB_PORT` is missing.
  */
-@Config(NEWSQL_TIDB_CONFIG, { prefix: 'NEWSQL_TIDB', onDemand: true })
-export class NewsqlTidbConfig extends NewsqlServerConfig implements NewsqlTidbOptions {}
+@Config(NEWSQL_TIDB_CONFIG, {
+  prefix: 'NEWSQL_TIDB',
+  onDemand: true,
+  validate: (values) => newsqlLimits.check(values),
+})
+export class NewsqlTidbConfig extends NewsqlServerConfig implements NewsqlTidbOptions {
+  /**
+   * `NEWSQL_TIDB_KILL_TIMEOUT_MS`: how long stopping a timed-out statement on the server
+   * (`KILL QUERY` of `@leyyo/sql-mysql`) may take, for the connect of its own connection and for
+   * the statement each; 5 seconds when missing, `0` turns the limit off. Read by the
+   * `@leyyo/sql-mysql` release that has `killQuery`; an older one ignores it.
+   */
+  @Field('integer | undefined') killTimeoutMs: number | undefined;
+}

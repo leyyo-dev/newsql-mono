@@ -63,14 +63,25 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
 - The setups of the wire-protocol drivers extend the parent's setup and only narrow the type
   `.attach()` returns. A port given by the options or by `.native(...)` wins over the default.
 - Spanner's options (`projectId`, `instance`, `database`, `statementTimeoutMs`,
-  `acquireTimeoutMs`) replace a host, a user and a password; the credentials are the client's.
+  `schemaTimeoutMs`, `acquireTimeoutMs`) replace a host, a user and a password; the credentials are the client's.
   `GOOGLE_CLOUD_PROJECT` is the alias of its project.
 - Every driver has default time limits (`dsr.10.3`), the ceilings of `SQL_TIMEOUT_DEFAULTS` of
   `@leyyo/sql`, and `0` turns one off: the wire-protocol drivers take connect (10 s), acquire
   (10 s), statement (5 min) and stream idle (60 s) from `NewsqlServerConfig`; Spanner bounds a
-  statement, the begin and commit of a transaction, a DML statement's own retries and the wait for
-  a schema change with `statementTimeoutMs` (5 min) and the wait for a session with
-  `acquireTimeoutMs` (10 s).
+  statement, the begin and commit of a transaction and a DML statement's own retries with
+  `statementTimeoutMs` (5 min), the wait for a schema change with `schemaTimeoutMs` (30 min) and
+  the wait for a session with `acquireTimeoutMs` (10 s). A schema change has a ceiling of its own
+  (2026-11-16): a change and its backfill (a new index, a check over a large table) can run far
+  longer than a statement, and 5 minutes would cut normal work short.
+- A client-side timeout also stops the work on the server (2026-11-16). CockroachDB and
+  YugabyteDB get `statementTimeoutMs` at connect as `statement_timeout` (pg's startup parameter),
+  so the server cancels a statement itself; nothing else of theirs gives up on the client side.
+  Spanner sends the statement timeout as the gRPC deadline of every call (a batch too since this
+  date) and cancels a schema change past `schemaTimeoutMs` (`CancelOperation`, bounded by
+  `cancelTimeoutMs`, 5 s; a failure is a warning, never the caller's error). TiDB takes
+  `KILL QUERY` from `@leyyo/sql-mysql` (`killQuery`, in the release after 2.0.2) with its
+  `killTimeoutMs` (`NEWSQL_TIDB_KILL_TIMEOUT_MS`); TiDB's global kill (6.1 and later) routes it,
+  and `KILL TIDB` is never sent (behind a load balancer it may reach another server).
 - `sqls.get(SqlPostgres, name)` finds a CockroachDB or YugabyteDB connection too: they are
   `SqlPostgres`es.
 
@@ -112,16 +123,28 @@ statement at once until a background probe opens it again (1 s to 30 s apart). S
 that cannot be reached is `SqlUnavailableError` (503); a busy moment never takes it down:
 
 - A statement that ran out of time is `SqlTimeoutError` (504): Spanner `DEADLINE_EXCEEDED` and
-  `CANCELLED`, a schema change that runs past `statementTimeoutMs` (op `schema-change`), a
+  `CANCELLED`, a schema change that runs past `schemaTimeoutMs` (op `schema-change`), a
   YugabyteDB DocDB error that says "timed out", a TiKV timeout of TiDB (9002, 9004).
-- Throttling or a quota is 429. `@leyyo/sql` has no class for it, and its `errorClassOf` returns
-  only its own classes, so the base defines `NewsqlQuotaError extends TooManyRequestsError`, and
-  `NewsqlSpanner.mapError` gives it for `RESOURCE_EXHAUSTED` and `NewsqlTidb.mapError` for a
-  busy TiKV (9003) before the mapping of `@leyyo/sql`.
-  `@leyyo/sql` has `SqlQuotaError` in its source now, not yet in a published version; once one is
-  published and the ranges take it, `NewsqlQuotaError` extends it (both `instanceof` hold, the
-  name and the 429 stay), so the wire-protocol drivers and Spanner and TiDB answer alike.
+- Throttling or a quota is 429, `SqlQuotaError` of `@leyyo/sql` (2.0.2 and later). The base
+  defines `NewsqlQuotaError extends SqlQuotaError` (2026-11-16; before, it extended
+  `TooManyRequestsError` while `@leyyo/sql` had no quota class): `NewsqlSpanner.mapError` gives it
+  for `RESOURCE_EXHAUSTED` and `NewsqlTidb.mapError` for a busy TiKV (9003) before the mapping of
+  `@leyyo/sql`. A caller that catches `SqlQuotaError` gets them too; the name and the 429 stay.
+- The wire-protocol drivers inherit the quota mapping of their parent: CockroachDB and YugabyteDB
+  give `SqlQuotaError` for SQLSTATE class `53` (too many connections, out of memory, disk full),
+  which `@leyyo/sql-postgres` mapped to `SqlUnavailableError` (503) before 2.0.1, TiDB for MySQL's
+  `1040`, `1203` and `1226` (`@leyyo/sql-mysql` 2.0.2). None of them takes the connection down.
 - The error classes of the base live in `src/errors/` (`newsql-quota.error.ts`), like those of
   `@leyyo/sql`; the package exports them from its root only.
 - Spanner `UNAVAILABLE`, a YugabyteDB tablet without a leader or a DocDB network error stay
   `SqlUnavailableError`.
+
+## Range checks of the settings (2026-11-16)
+
+Every time setting (`*Ms`, also in `pool`) is a whole number of milliseconds from 0 (no limit) to
+2147483647, the longest timer of Node.js; sizes (`*Bytes`) and `pool.min` / `pool.max` are whole
+numbers from 0, `min` at most `max`. `newsqlLimits` of `@leyyo/newsql` checks them: options in code
+at `.attach()` (the drivers' constructors), a config section at its load (`validate`), with
+`leyyo.sql.invalid-options`. It is the same check as `sqlLimits` of `@leyyo/sql`, kept here until
+the release of `@leyyo/sql` that has it is installed; then `SqlBase` checks the options itself and
+the configs can use `sqlLimits`.

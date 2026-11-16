@@ -68,8 +68,14 @@ const reports = NewsqlYugabytedb.create('reports')
   versions report as `XX000` ("Restart read required", "Try again", a conflict with another
   transaction). An outcome that is not known (an expired transaction, an ambiguous commit) is
   never `SqlDeadlockError`, so it is never run again. A tablet without a leader, or a network error
-  of DocDB, is `SqlUnavailableError`; a DocDB call that timed out is `SqlTimeoutError` (504), which
-  leaves the connection up.
+  of DocDB, is `SqlUnavailableError`; a DocDB call that timed out is `SqlTimeoutError` (504), and a
+  limit of the server (SQLSTATE class `53`: too many connections, out of memory, disk full)
+  `SqlQuotaError` (429), as in `@leyyo/sql-postgres`; neither takes the connection down.
+- `statementTimeoutMs` goes to YugabyteDB at connect as its `statement_timeout`, so the server
+  cancels a statement that runs past it itself (`57014`, `SqlTimeoutError`); no client timer
+  gives up on a statement that keeps running. A stream reads through a cursor, each `FETCH`
+  bounded the same way, and a stream broken off rolls its transaction back. `0` leaves the
+  statement without a limit.
 - Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`. One host per connection;
   YugabyteDB's smart driver (load balancing over the nodes) is not used.
 - `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs once by default; `retries` of its options runs the work again that many times after a `SqlDeadlockError`, so give it only for work that is safe to run twice (idempotent: no calls, mails or other side effects outside the database).

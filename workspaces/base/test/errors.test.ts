@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { ServiceUnavailableError, TooManyRequestsError } from '@leyyo/core';
 import { NewsqlQuotaError } from '@leyyo/newsql';
+import { SqlQuotaError } from '@leyyo/sql';
 
 /** The English texts of the package. */
 const texts = JSON.parse(
@@ -21,5 +22,12 @@ describe('[6.1] errors', () => {
     for (const cls of [NewsqlQuotaError]) {
       assert.match(String(errors[cls.name]), /\S/, cls.name);
     }
+  });
+
+  test('[6.1.3] NewsqlQuotaError is a SqlQuotaError of @leyyo/sql and keeps its own name', () => {
+    const error = new NewsqlQuotaError({ database: 'main', op: 'execute' });
+    assert.ok(error instanceof SqlQuotaError);
+    assert.ok(error instanceof TooManyRequestsError);
+    assert.equal(error.name, 'NewsqlQuotaError');
   });
 });

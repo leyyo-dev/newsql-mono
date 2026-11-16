@@ -1,5 +1,5 @@
 import { Config } from '@leyyo/core';
-import { NewsqlServerConfig } from '@leyyo/newsql';
+import { newsqlLimits, NewsqlServerConfig } from '@leyyo/newsql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 
 /** The FQN of `NewsqlCockroachdbConfig`, its token in `.configure(...)`. */
@@ -12,7 +12,11 @@ export type NewsqlCockroachdbOptions = SqlPostgresOptions;
  * The config of a CockroachDB connection, `NEWSQL_COCKROACHDB_*`, read only when a connection uses it
  * (`.configure(NEWSQL_COCKROACHDB_CONFIG)`). The port is 26257 when `NEWSQL_COCKROACHDB_PORT` is missing.
  */
-@Config(NEWSQL_COCKROACHDB_CONFIG, { prefix: 'NEWSQL_COCKROACHDB', onDemand: true })
+@Config(NEWSQL_COCKROACHDB_CONFIG, {
+  prefix: 'NEWSQL_COCKROACHDB',
+  onDemand: true,
+  validate: (values) => newsqlLimits.check(values),
+})
 export class NewsqlCockroachdbConfig
   extends NewsqlServerConfig
   implements NewsqlCockroachdbOptions {}

@@ -56,6 +56,7 @@ const reports = NewsqlTidb.create('reports')
 | `NEWSQL_TIDB_POOL_MIN`, `_POOL_MAX`, `_POOL_IDLE_TIMEOUT_MS`                         | `pool`                                                                                         |
 | `NEWSQL_TIDB_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`, `_STREAM_IDLE_TIMEOUT_MS` | the timeouts (connect 10 s, statement 5 min, stream idle 60 s when missing; `0` turns one off) |
 | `NEWSQL_TIDB_SSL`                                                                    | `ssl`                                                                                          |
+| `NEWSQL_TIDB_KILL_TIMEOUT_MS`                                                        | `killTimeoutMs` (5 s when missing; `0` turns the limit off)                                    |
 
 - The config is its own: it has no aliases and never falls back to `SQL_MYSQL_*`, which
   name another server. A connection named `reports` reads `NEWSQL_TIDB_REPORTS_*`.
@@ -65,8 +66,18 @@ const reports = NewsqlTidb.create('reports')
 - A transaction TiDB asks to retry is `SqlDeadlockError`: a write conflict (9007), a retryable
   transaction error (8022, 8002) or a changed schema (8027, 8028). PD or a region that cannot
   answer (9001, 9005) is `SqlUnavailableError`; a TiKV timeout (9002, 9004) is `SqlTimeoutError`
-  and a busy TiKV (9003) `NewsqlQuotaError` (429), which leave the connection up. The other
-  numbers are mapped as in `@leyyo/sql-mysql`.
+  and a busy TiKV (9003) `NewsqlQuotaError` (429, a `SqlQuotaError`), which leave the connection
+  up. The other numbers are mapped as in `@leyyo/sql-mysql`. A statement past
+  `statementTimeoutMs` is handled as there too: its connection is destroyed, and from the
+  `@leyyo/sql-mysql` release that has `killQuery` on, the statement is stopped with `KILL QUERY`
+  (TiDB routes it to the right server with its global kill, on by default since 6.1), within
+  `killTimeoutMs` (`NEWSQL_TIDB_KILL_TIMEOUT_MS`, 5 s when missing, `0` turns the limit off). The
+  driver adds no kill of its own: TiDB takes MySQL's `KILL QUERY`. Its limits: without global kill
+  (`enable-global-kill = false`, or TiDB before 6.1) a plain `KILL` does nothing, and `KILL TIDB`
+  is not sent, since behind a load balancer it may reach another TiDB server and stop another
+  session; with 64-bit connection ids (TiDB 6.1 to 7.2, or a cluster past 2048 TiDB servers) the
+  id of the handshake is cut to 32 bits and names no session. In those cases the statement runs
+  on until it ends; `max_execution_time` of TiDB bounds a `SELECT` on the server itself.
 - Parameters are `?` (an array) or `:name` (an object); `native` is mysql2's `Pool`.
 - `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs once by default; `retries` of its options runs the work again that many times after a `SqlDeadlockError`, so give it only for work that is safe to run twice (idempotent: no calls, mails or other side effects outside the database). TiDB has no serializable isolation: asking for it is a
   `DeveloperError` (`leyyo.sql.unsupported-transaction`); `read-uncommitted` runs as
@@ -92,6 +103,7 @@ const reports = NewsqlTidb.create('reports')
 | `NEWSQL_TIDB_STATEMENT_TIMEOUT_MS`   | integer \| undefined | (optional) |        |         |
 | `NEWSQL_TIDB_STREAM_IDLE_TIMEOUT_MS` | integer \| undefined | (optional) |        |         |
 | `NEWSQL_TIDB_SSL`                    | boolean \| undefined | (optional) |        |         |
+| `NEWSQL_TIDB_KILL_TIMEOUT_MS`        | integer \| undefined | (optional) |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

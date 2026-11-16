@@ -1,11 +1,20 @@
 import { afterEach, beforeAll, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, envSource, packageGuard, registry, Sealed } from '@leyyo/core';
+import {
+  config,
+  envSource,
+  packageGuard,
+  registry,
+  Sealed,
+  ServiceUnavailableError,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   SqlDuplicateError,
   SqlDeadlockError,
   SqlQueryError,
+  SqlQuotaError,
+  SqlTimeoutError,
   SqlUnavailableError,
   sqls,
   type SqlServerOptions,
@@ -98,6 +107,16 @@ describe('[3.2] error mapping', () => {
       assert.ok(db.mapError(pgError({ code })) instanceof cls, code);
     }
     assert.ok(db.mapError(pgError({ code: 'ECONNREFUSED' })) instanceof SqlUnavailableError);
+  });
+
+  test('[3.2.2] a limit of the server (SQLSTATE class 53) is SqlQuotaError (429), which leaves the connection up', () => {
+    const db = NewsqlCockroachdb.create().configure(SQL).attach();
+    // too_many_connections (server.max_connections_per_gateway), out_of_memory, disk_full
+    for (const code of ['53300', '53200', '53100']) {
+      const error = db.mapError(pgError({ code }));
+      assert.ok(error instanceof SqlQuotaError, code);
+      assert.ok(!(error instanceof ServiceUnavailableError), code);
+    }
   });
 });
 
@@ -202,5 +221,94 @@ describe('[3.6] only the application attaches', () => {
     } finally {
       packageGuard.$testReset('@test/newsql-attacher');
     }
+  });
+});
+
+/** The pool config of `@leyyo/sql-postgres`, which the statement timeout tests read. */
+interface PoolConfigOf {
+  _configOf(options: SqlServerOptions): { readonly statement_timeout?: number };
+}
+
+describe('[3.7] a timed-out statement is stopped on the server', () => {
+  afterEach(() => {
+    config.$testReset();
+    sqls.$testReset();
+  });
+
+  test('[3.7.1] the statement timeout goes to the server as statement_timeout, which cancels the statement itself', () => {
+    const db = NewsqlCockroachdb.create().configure(SQL).attach() as unknown as PoolConfigOf;
+    assert.equal(db._configOf(SQL).statement_timeout, 300_000);
+    assert.equal(db._configOf({ ...SQL, statementTimeoutMs: 1_234 }).statement_timeout, 1_234);
+    assert.equal(db._configOf({ ...SQL, statementTimeoutMs: 0 }).statement_timeout, 0);
+  });
+
+  test.skipIf(!isSet)(
+    '[3.7.2] a statement past statementTimeoutMs is cancelled by CockroachDB itself',
+    async () => {
+      config.load({ sources: [envSource()] });
+      const { host, port, database, user, password } = config.get(NewsqlCockroachdbConfig);
+      const db = NewsqlCockroachdb.create('timeout')
+        .configure({ host, port, database, user, password, statementTimeoutMs: 500 })
+        .attach();
+      await db.connect();
+      try {
+        const { rows } = await db.execute<{ statement_timeout: string }>('SHOW statement_timeout');
+        assert.equal(rows[0]?.statement_timeout, '500');
+        const started = Date.now();
+        await assert.rejects(db.execute('SELECT pg_sleep(5)'), SqlTimeoutError);
+        // The server answered with its own cancel (57014), long before the sleep would end.
+        assert.ok(Date.now() - started < 3_000);
+      } finally {
+        await db.close();
+      }
+    },
+  );
+});
+
+describe('[3.8] settings out of range', () => {
+  afterEach(() => {
+    sqls.$testReset();
+    config.$testReset();
+  });
+
+  test('[3.8.1] a time outside 0..2147483647 ms, a fraction or a negative count is refused in the options and at the config load', () => {
+    for (const options of [
+      { statementTimeoutMs: -1 },
+      { statementTimeoutMs: 2_147_483_648 },
+      { connectTimeoutMs: 1.5 },
+      { pool: { acquireTimeoutMs: Number.NaN } },
+      { pool: { min: 5, max: 2 } },
+    ]) {
+      assert.throws(
+        () =>
+          NewsqlCockroachdb.create('bad')
+            .configure({ ...SQL, ...options })
+            .attach(),
+        testMatch.error({ code: 'leyyo.sql.invalid-options' }),
+        JSON.stringify(options),
+      );
+      sqls.$testReset();
+    }
+    assert.ok(
+      NewsqlCockroachdb.create('edge')
+        .configure({ ...SQL, ...{ statementTimeoutMs: 0, connectTimeoutMs: 2_147_483_647 } })
+        .attach(),
+    );
+    config.load({
+      sources: [
+        testTool.source(
+          {
+            ...{
+              NEWSQL_COCKROACHDB_HOST: 'db',
+              NEWSQL_COCKROACHDB_DATABASE: 'x',
+              NEWSQL_COCKROACHDB_USER: 'x',
+            },
+            NEWSQL_COCKROACHDB_STATEMENT_TIMEOUT_MS: '2147483648',
+          },
+          'env',
+        ),
+      ],
+    });
+    assert.throws(() => config.get(NewsqlCockroachdbConfig));
   });
 });

@@ -1,13 +1,15 @@
-import { ErrorDef, TooManyRequestsError } from '@leyyo/core';
+import { ErrorDef } from '@leyyo/core';
+import { SqlQuotaError } from '@leyyo/sql';
 
 /**
  * A quota or a limit of the database stopped the statement: too many requests, no session or
- * resource left for now (`RESOURCE_EXHAUSTED` of Spanner). Retrying later may help (429); the
- * connection stays up. The published `@leyyo/sql` has no class of its own for it yet;
- * once it has (`SqlQuotaError`), this class extends it.
+ * resource left for now (`RESOURCE_EXHAUSTED` of Spanner, a busy TiKV of TiDB). Retrying later may
+ * help (429); the connection stays up. It is a `SqlQuotaError` of `@leyyo/sql`, which the drivers
+ * on the PostgreSQL and MySQL protocols give for the limits those servers share (SQLSTATE class
+ * `53`, MySQL `1040`), so a caller that catches `SqlQuotaError` gets every NewSQL quota too.
  */
 @ErrorDef({
   message: 'NewSQL database {{database}} refused the statement: a limit was reached ({{op}})',
   fqn: 'leyyo.newsql.NewsqlQuotaError',
 })
-export class NewsqlQuotaError extends TooManyRequestsError {}
+export class NewsqlQuotaError extends SqlQuotaError {}

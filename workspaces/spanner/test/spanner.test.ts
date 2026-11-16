@@ -1,7 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { PassThrough } from 'node:stream';
 import {
+  config,
   DeveloperError,
+  logger,
   packageGuard,
   registry,
   Sealed,
@@ -214,10 +217,14 @@ const offline = <T extends object>(db: T): T =>
 /** The protected methods of the driver the tests call with a native client of their own. */
 interface Internals {
   _timeoutMs: number | undefined;
+  _schemaTimeoutMs: number | undefined;
+  _cancelTimeoutMs: number | undefined;
   run(native: unknown, sql: string, params?: unknown): Promise<unknown>;
   begin(native: unknown, options: object): Promise<unknown>;
   _statementTimeoutOf(options: object): number;
+  _schemaTimeoutOf(options: object): number;
   _sessionTimeoutOf(options: object): number;
+  _cancelTimeoutOf(options: object): number;
 }
 
 describe('[3.3] transactions', () => {
@@ -268,10 +275,11 @@ describe('[3.3] transactions', () => {
     assert.equal(tx.end.mock.calls.length, 1);
   });
 
-  test('[3.3.4] the statement timeout bounds the retries of a DML and the wait for a schema change', async () => {
+  test('[3.3.4] the statement timeout bounds the retries of a DML; the schema timeout the wait for a schema change', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     internals._timeoutMs = 50;
+    internals._schemaTimeoutMs = 50;
     const runTransactionAsync = vi.fn<(options: object, work: unknown) => Promise<unknown>>(() =>
       Promise.resolve({ rows: [], affected: 1 }),
     );
@@ -314,6 +322,182 @@ describe('[3.3] transactions', () => {
       internals._sessionTimeoutOf.call(db, { ...options, acquireTimeoutMs: 0 }),
       Infinity,
     );
+  });
+
+  test('[3.3.7] a schema change waits for the schema timeout, 30 minutes by default, never the statement timeout; 0 turns it off', async () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const internals = db as unknown as Internals;
+    const options = { instance: 'i', database: 'd' };
+    assert.equal(internals._schemaTimeoutOf.call(db, options), 1_800_000);
+    assert.equal(internals._schemaTimeoutOf.call(db, { ...options, schemaTimeoutMs: 0 }), 0);
+    internals._timeoutMs = 20;
+    internals._schemaTimeoutMs = 200;
+    let finish: (() => void) | undefined;
+    const native = {
+      updateSchema: () =>
+        Promise.resolve([
+          {
+            promise: () =>
+              new Promise<void>((resolve) => {
+                finish = resolve;
+              }),
+          },
+        ]),
+    };
+    const ddl = 'CREATE INDEX ix_t_a ON t (a)';
+    // Past the statement timeout, the change still runs and is waited for.
+    const slow = internals.run.call(db, native, ddl);
+    await testTool.settle(60);
+    finish?.();
+    testMatch.same(await slow, { rows: [], affected: 0 });
+    // Past the schema timeout, the wait ends.
+    const started = Date.now();
+    await assert.rejects(internals.run.call(db, native, ddl), SqlTimeoutError);
+    assert.ok(Date.now() - started >= 150);
+  });
+
+  test('[3.3.8] a schema change past the schema timeout is cancelled on the server, without the caller waiting for the cancel', async () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const internals = db as unknown as Internals;
+    internals._schemaTimeoutMs = 20;
+    // A change that never ends, and a cancel that never answers.
+    const cancel = vi.fn(() => new Promise(() => undefined));
+    const native = {
+      updateSchema: () =>
+        Promise.resolve([{ promise: () => new Promise(() => undefined), cancel }]),
+    };
+    const started = Date.now();
+    await assert.rejects(
+      internals.run.call(db, native, 'CREATE INDEX ix_t_a ON t (a)'),
+      SqlTimeoutError,
+    );
+    assert.ok(Date.now() - started < 1_000);
+    assert.equal(cancel.mock.calls.length, 1);
+  });
+
+  test('[3.3.9] a cancel that fails or runs past cancelTimeoutMs is logged as a warning and never reaches the caller; an operation gone or done is no failure', async () => {
+    const db = NewsqlSpanner.create('cancels').configure({ instance: 'i', database: 'd' }).attach();
+    const internals = db as unknown as Internals;
+    internals._schemaTimeoutMs = 10;
+    internals._cancelTimeoutMs = 20;
+    const warn = vi.fn();
+    vi.spyOn(logger, 'named').mockReturnValue({ warn } as unknown as ReturnType<
+      typeof logger.named
+    >);
+    try {
+      const runWith = (cancel: () => Promise<unknown>): Promise<unknown> =>
+        internals.run.call(
+          db,
+          {
+            updateSchema: () =>
+              Promise.resolve([{ promise: () => new Promise(() => undefined), cancel }]),
+          },
+          'CREATE INDEX ix_t_a ON t (a)',
+        );
+      const refused = Object.assign(new Error('permission denied'), { code: 7 });
+      await assert.rejects(
+        runWith(() => Promise.reject(refused)),
+        SqlTimeoutError,
+      );
+      await testTool.settle(20);
+      testMatch.same(warn.mock.calls, [
+        [
+          'A timed-out schema change could not be stopped on the server',
+          refused,
+          { database: 'cancels' },
+        ],
+      ]);
+      warn.mockClear();
+      // A cancel that never answers is given up after cancelTimeoutMs.
+      await assert.rejects(
+        runWith(() => new Promise(() => undefined)),
+        SqlTimeoutError,
+      );
+      await testTool.settle(60);
+      assert.equal(warn.mock.calls.length, 1);
+      assert.ok(warn.mock.calls[0]?.[1] instanceof SqlTimeoutError);
+      warn.mockClear();
+      // NOT_FOUND and FAILED_PRECONDITION: nothing left to stop.
+      for (const code of [5, 9]) {
+        const gone = Object.assign(new Error('operation done'), { code });
+        await assert.rejects(
+          runWith(() => Promise.reject(gone)),
+          SqlTimeoutError,
+        );
+      }
+      await testTool.settle(20);
+      assert.equal(warn.mock.calls.length, 0);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  test('[3.3.10] cancelling waits 5 seconds by default; 0 turns the limit off', () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const internals = db as unknown as Internals;
+    const options = { instance: 'i', database: 'd' };
+    assert.equal(internals._cancelTimeoutOf.call(db, options), 5_000);
+    assert.equal(internals._cancelTimeoutOf.call(db, { ...options, cancelTimeoutMs: 0 }), 0);
+    assert.equal(internals._cancelTimeoutMs, 5_000);
+  });
+
+  test('[3.3.11] a batch sends the statement timeout to the server as its deadline', async () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const internals = db as unknown as Internals;
+    internals._timeoutMs = 50;
+    const tx = {
+      begin: vi.fn(() => Promise.resolve([])),
+      batchUpdate: vi.fn<(queries: unknown, options: unknown) => Promise<number[][]>>(() =>
+        Promise.resolve([[1, 2]]),
+      ),
+    };
+    const native = { getTransaction: () => Promise.resolve([tx]) };
+    const opened = (await internals.begin.call(db, native, {})) as {
+      batch(sql: string, paramSets: object[]): Promise<number>;
+    };
+    assert.equal(await opened.batch('UPDATE t SET a = @a', [{ a: 1 }, { a: 2 }]), 3);
+    testMatch.like(tx.batchUpdate.mock.calls[0]?.[1], { gaxOptions: { timeout: 50 } });
+  });
+
+  test('[3.3.12] a stream of a transaction or a snapshot starts when it is read, so its early error reaches the reader and never ends the process', async () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const internals = db as unknown as Internals;
+    const unavailable = Object.assign(new Error('14 UNAVAILABLE: connection reset'), { code: 14 });
+    /** A stream of the library that fails at once, before anyone reads it. */
+    const failing = (): PassThrough => {
+      const stream = new PassThrough({ objectMode: true });
+      process.nextTick(() => stream.destroy(unavailable));
+      return stream;
+    };
+    const tx = { begin: vi.fn(() => Promise.resolve([])), runStream: vi.fn(failing) };
+    const snapshot = { runStream: vi.fn(failing), end: vi.fn() };
+    const native = {
+      getTransaction: () => Promise.resolve([tx]),
+      getSnapshot: () => Promise.resolve([snapshot]),
+    };
+    for (const [options, opener] of [
+      [{}, tx.runStream],
+      [{ isReadOnly: true }, snapshot.runStream],
+    ] as const) {
+      const opened = (await internals.begin.call(db, native, options)) as {
+        stream(sql: string): AsyncIterable<unknown>;
+      };
+      const rows = opened.stream('SELECT 1');
+      await testTool.settle(20);
+      assert.equal(opener.mock.calls.length, 0);
+      await assert.rejects(
+        async () => {
+          for await (const row of rows) {
+            assert.ok(row);
+          }
+        },
+        (e: unknown) => {
+          assert.equal(e, unavailable);
+          return true;
+        },
+      );
+      assert.equal(opener.mock.calls.length, 1);
+    }
   });
 });
 
@@ -514,5 +698,51 @@ describe.skipIf(emulator === undefined)('[3.7] null parameters on the emulator',
       { d: new NewsqlSpannerParam('2026-11-14', 'date'), i: new NewsqlSpannerParam(null, 'int64') },
     );
     assert.ok(rows.map((r) => Number(r['id'])).includes(2));
+  });
+});
+
+describe('[3.8] settings out of range', () => {
+  afterEach(() => {
+    sqls.$testReset();
+    config.$testReset();
+  });
+
+  test('[3.8.1] a time outside 0..2147483647 ms, a fraction or a negative count is refused in the options and at the config load', () => {
+    for (const options of [
+      { statementTimeoutMs: -1 },
+      { schemaTimeoutMs: 2_147_483_648 },
+      { acquireTimeoutMs: 1.5 },
+      { cancelTimeoutMs: Number.POSITIVE_INFINITY },
+    ]) {
+      assert.throws(
+        () =>
+          NewsqlSpanner.create('bad')
+            .configure({ ...{ instance: 'i', database: 'd' }, ...options })
+            .attach(),
+        testMatch.error({ code: 'leyyo.sql.invalid-options' }),
+        JSON.stringify(options),
+      );
+      sqls.$testReset();
+    }
+    assert.ok(
+      NewsqlSpanner.create('edge')
+        .configure({
+          ...{ instance: 'i', database: 'd' },
+          ...{ statementTimeoutMs: 0, schemaTimeoutMs: 2_147_483_647 },
+        })
+        .attach(),
+    );
+    config.load({
+      sources: [
+        testTool.source(
+          {
+            ...{ NEWSQL_SPANNER_INSTANCE: 'i', NEWSQL_SPANNER_DATABASE: 'd' },
+            NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS: '2147483648',
+          },
+          'env',
+        ),
+      ],
+    });
+    assert.throws(() => config.get(NewsqlSpannerConfig));
   });
 });

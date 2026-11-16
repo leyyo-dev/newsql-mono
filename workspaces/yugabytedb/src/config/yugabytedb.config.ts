@@ -1,5 +1,5 @@
 import { Config } from '@leyyo/core';
-import { NewsqlServerConfig } from '@leyyo/newsql';
+import { newsqlLimits, NewsqlServerConfig } from '@leyyo/newsql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 
 /** The FQN of `NewsqlYugabytedbConfig`, its token in `.configure(...)`. */
@@ -12,5 +12,9 @@ export type NewsqlYugabytedbOptions = SqlPostgresOptions;
  * The config of a YugabyteDB connection, `NEWSQL_YUGABYTEDB_*`, read only when a connection uses it
  * (`.configure(NEWSQL_YUGABYTEDB_CONFIG)`). The port is 5433 when `NEWSQL_YUGABYTEDB_PORT` is missing.
  */
-@Config(NEWSQL_YUGABYTEDB_CONFIG, { prefix: 'NEWSQL_YUGABYTEDB', onDemand: true })
+@Config(NEWSQL_YUGABYTEDB_CONFIG, {
+  prefix: 'NEWSQL_YUGABYTEDB',
+  onDemand: true,
+  validate: (values) => newsqlLimits.check(values),
+})
 export class NewsqlYugabytedbConfig extends NewsqlServerConfig implements NewsqlYugabytedbOptions {}

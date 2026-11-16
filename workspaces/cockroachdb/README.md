@@ -64,7 +64,14 @@ const reports = NewsqlCockroachdb.create('reports')
   `@InjectSql(NewsqlCockroachdb, 'main')`; `sqls.get(SqlPostgres, 'main')` finds it too.
 - A transaction CockroachDB asks to retry (`40001`, "restart transaction") is `SqlDeadlockError`;
   a statement whose result is unknown because the connection broke (`40003`) is
-  `SqlUnavailableError`. The other codes are mapped as in `@leyyo/sql-postgres`.
+  `SqlUnavailableError`. The other codes are mapped as in `@leyyo/sql-postgres`: a limit of the
+  server (SQLSTATE class `53`: too many connections, out of memory, disk full) is `SqlQuotaError`
+  (429), which leaves the connection up.
+- `statementTimeoutMs` goes to CockroachDB at connect as its `statement_timeout`, so the server
+  cancels a statement that runs past it itself (`57014`, `SqlTimeoutError`); no client timer
+  gives up on a statement that keeps running. A stream reads through a cursor, each `FETCH`
+  bounded the same way, and a stream broken off rolls its transaction back. `0` leaves the
+  statement without a limit.
 - Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`.
 - `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs once by default; `retries` of its options runs the work again that many times after a `SqlDeadlockError`, so give it only for work that is safe to run twice (idempotent: no calls, mails or other side effects outside the database).
 - **Knex.** `import '@leyyo/newsql-cockroachdb/knex'` registers the `cockroachdb` type of `@leyyo/sql-knex`:
