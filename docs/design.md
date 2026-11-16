@@ -79,7 +79,7 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
   Spanner sends the statement timeout as the gRPC deadline of every call (a batch too since this
   date) and cancels a schema change past `schemaTimeoutMs` (`CancelOperation`, bounded by
   `cancelTimeoutMs`, 5 s; a failure is a warning, never the caller's error). TiDB takes
-  `KILL QUERY` from `@leyyo/sql-mysql` (`killQuery`, in the release after 2.0.2) with its
+  `KILL QUERY` from `@leyyo/sql-mysql` (`killQuery`, 2.0.3 and later) with its
   `killTimeoutMs` (`NEWSQL_TIDB_KILL_TIMEOUT_MS`); TiDB's global kill (6.1 and later) routes it,
   and `KILL TIDB` is never sent (behind a load balancer it may reach another server).
 - `sqls.get(SqlPostgres, name)` finds a CockroachDB or YugabyteDB connection too: they are
@@ -143,8 +143,7 @@ that cannot be reached is `SqlUnavailableError` (503); a busy moment never takes
 
 Every time setting (`*Ms`, also in `pool`) is a whole number of milliseconds from 0 (no limit) to
 2147483647, the longest timer of Node.js; sizes (`*Bytes`) and `pool.min` / `pool.max` are whole
-numbers from 0, `min` at most `max`. `newsqlLimits` of `@leyyo/newsql` checks them: options in code
-at `.attach()` (the drivers' constructors), a config section at its load (`validate`), with
-`leyyo.sql.invalid-options`. It is the same check as `sqlLimits` of `@leyyo/sql`, kept here until
-the release of `@leyyo/sql` that has it is installed; then `SqlBase` checks the options itself and
-the configs can use `sqlLimits`.
+numbers from 0, `min` at most `max`. `sqlLimits` of `@leyyo/sql` (2.0.4 and later) checks them:
+options in code at `.attach()` (the constructor of `SqlBase`), a config section at its load (the
+`validate` of each driver's config), with `leyyo.sql.invalid-options`. The copy `newsqlLimits`
+that stood here until that release was installed is gone.

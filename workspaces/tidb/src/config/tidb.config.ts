@@ -1,5 +1,6 @@
 import { Config, Field } from '@leyyo/core';
-import { newsqlLimits, NewsqlServerConfig } from '@leyyo/newsql';
+import { NewsqlServerConfig } from '@leyyo/newsql';
+import { sqlLimits } from '@leyyo/sql';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
 
 /** The FQN of `NewsqlTidbConfig`, its token in `.configure(...)`. */
@@ -15,7 +16,7 @@ export type NewsqlTidbOptions = SqlMysqlOptions;
 @Config(NEWSQL_TIDB_CONFIG, {
   prefix: 'NEWSQL_TIDB',
   onDemand: true,
-  validate: (values) => newsqlLimits.check(values),
+  validate: (values) => sqlLimits.check(values),
 })
 export class NewsqlTidbConfig extends NewsqlServerConfig implements NewsqlTidbOptions {
   /**

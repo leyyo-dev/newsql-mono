@@ -1,5 +1,6 @@
 import { Config } from '@leyyo/core';
-import { newsqlLimits, NewsqlServerConfig } from '@leyyo/newsql';
+import { NewsqlServerConfig } from '@leyyo/newsql';
+import { sqlLimits } from '@leyyo/sql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 
 /** The FQN of `NewsqlCockroachdbConfig`, its token in `.configure(...)`. */
@@ -15,7 +16,7 @@ export type NewsqlCockroachdbOptions = SqlPostgresOptions;
 @Config(NEWSQL_COCKROACHDB_CONFIG, {
   prefix: 'NEWSQL_COCKROACHDB',
   onDemand: true,
-  validate: (values) => newsqlLimits.check(values),
+  validate: (values) => sqlLimits.check(values),
 })
 export class NewsqlCockroachdbConfig
   extends NewsqlServerConfig

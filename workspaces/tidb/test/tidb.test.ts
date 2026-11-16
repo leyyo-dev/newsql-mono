@@ -221,9 +221,6 @@ describe('[3.6] only the application attaches', () => {
   });
 });
 
-/** Whether the installed `@leyyo/sql-mysql` stops a timed-out statement on the server. */
-const hasKill = typeof (SqlMysql.prototype as { killQuery?: unknown }).killQuery === 'function';
-
 describe('[3.7] a timed-out statement is stopped on the server', () => {
   afterEach(() => {
     config.$testReset();
@@ -240,8 +237,8 @@ describe('[3.7] a timed-out statement is stopped on the server', () => {
   });
 
   // TiDB answers KILL QUERY on any of its servers (global kill, on by default since 6.1); the kill
-  // itself comes with the release of @leyyo/sql-mysql that has `killQuery`.
-  test.skipIf(!isSet || !hasKill)(
+  // is `killQuery` of @leyyo/sql-mysql.
+  test.skipIf(!isSet)(
     '[3.7.2] a statement past statementTimeoutMs no longer runs on TiDB',
     async () => {
       config.load({ sources: [envSource()] });

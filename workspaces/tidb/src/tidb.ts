@@ -1,5 +1,5 @@
 import { BaseError } from '@leyyo/core';
-import { NewsqlQuotaError, newsqlPorts, type NewsqlBase, newsqlLimits } from '@leyyo/newsql';
+import { NewsqlQuotaError, newsqlPorts, type NewsqlBase } from '@leyyo/newsql';
 import {
   SqlDeadlockError,
   SqlTimeoutError,
@@ -103,10 +103,6 @@ export class NewsqlTidb extends SqlMysql implements NewsqlBase<Pool, NewsqlTidbO
     library: PoolOptions | undefined,
   ) {
     super(name, settings, library);
-    // Options given in code are checked at attach; a config section checks itself at its load.
-    if ('options' in settings) {
-      newsqlLimits.check(settings.options);
-    }
   }
 
   /** Opens with the default port when neither the options nor `.native(...)` give one. */

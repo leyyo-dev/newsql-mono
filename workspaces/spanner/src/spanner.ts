@@ -1,5 +1,5 @@
 import { BaseError, DeveloperError, logger } from '@leyyo/core';
-import { NewsqlQuotaError, type NewsqlBase, newsqlLimits } from '@leyyo/newsql';
+import { NewsqlQuotaError, type NewsqlBase } from '@leyyo/newsql';
 import {
   SqlAuthenticationError,
   SqlBase,
@@ -149,10 +149,6 @@ export class NewsqlSpanner
     library: SpannerOptions | undefined,
   ) {
     super('spanner', name, settings, library);
-    // Options given in code are checked at attach; a config section checks itself at its load.
-    if ('options' in settings) {
-      newsqlLimits.check(settings.options);
-    }
     this._library = library ?? {};
   }
 

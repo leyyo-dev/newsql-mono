@@ -1,5 +1,6 @@
 import { Config } from '@leyyo/core';
-import { newsqlLimits, NewsqlServerConfig } from '@leyyo/newsql';
+import { NewsqlServerConfig } from '@leyyo/newsql';
+import { sqlLimits } from '@leyyo/sql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
 
 /** The FQN of `NewsqlYugabytedbConfig`, its token in `.configure(...)`. */
@@ -15,6 +16,6 @@ export type NewsqlYugabytedbOptions = SqlPostgresOptions;
 @Config(NEWSQL_YUGABYTEDB_CONFIG, {
   prefix: 'NEWSQL_YUGABYTEDB',
   onDemand: true,
-  validate: (values) => newsqlLimits.check(values),
+  validate: (values) => sqlLimits.check(values),
 })
 export class NewsqlYugabytedbConfig extends NewsqlServerConfig implements NewsqlYugabytedbOptions {}

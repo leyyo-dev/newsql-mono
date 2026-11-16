@@ -1,5 +1,5 @@
 import { Alias, Config, Field, Sealed } from '@leyyo/core';
-import { newsqlLimits } from '@leyyo/newsql';
+import { sqlLimits } from '@leyyo/sql';
 
 /** The FQN of `NewsqlSpannerConfig`, its token in `.configure(...)`. */
 export const NEWSQL_SPANNER_CONFIG = 'leyyo.newsql.spanner.NewsqlSpannerConfig';
@@ -44,7 +44,7 @@ export interface NewsqlSpannerOptions {
 @Config(NEWSQL_SPANNER_CONFIG, {
   prefix: 'NEWSQL_SPANNER',
   onDemand: true,
-  validate: (values) => newsqlLimits.check(values),
+  validate: (values) => sqlLimits.check(values),
 })
 export class NewsqlSpannerConfig implements NewsqlSpannerOptions {
   /** `NEWSQL_SPANNER_PROJECT_ID`, or `GOOGLE_CLOUD_PROJECT`. */

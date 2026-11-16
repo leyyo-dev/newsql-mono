@@ -68,8 +68,8 @@ const reports = NewsqlTidb.create('reports')
   answer (9001, 9005) is `SqlUnavailableError`; a TiKV timeout (9002, 9004) is `SqlTimeoutError`
   and a busy TiKV (9003) `NewsqlQuotaError` (429, a `SqlQuotaError`), which leave the connection
   up. The other numbers are mapped as in `@leyyo/sql-mysql`. A statement past
-  `statementTimeoutMs` is handled as there too: its connection is destroyed, and from the
-  `@leyyo/sql-mysql` release that has `killQuery` on, the statement is stopped with `KILL QUERY`
+  `statementTimeoutMs` is handled as there too: its connection is destroyed, and the statement is
+  stopped with `KILL QUERY` (`killQuery` of `@leyyo/sql-mysql` 2.0.3 and later)
   (TiDB routes it to the right server with its global kill, on by default since 6.1), within
   `killTimeoutMs` (`NEWSQL_TIDB_KILL_TIMEOUT_MS`, 5 s when missing, `0` turns the limit off). The
   driver adds no kill of its own: TiDB takes MySQL's `KILL QUERY`. Its limits: without global kill
