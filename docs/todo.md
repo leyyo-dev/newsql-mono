@@ -10,3 +10,9 @@
   reads; until then through `native`.
 - [5][acc] **Real clusters**: the suites ran only against local containers (CockroachDB,
   YugabyteDB, TiDB) and the Spanner emulator; run them on real clusters.
+
+## From the notes (user, 2026-11-17)
+
+- [7][low] cockroachdb maps `40003` to a plain `SqlUnavailableError`
+  (`cockroachdb/src/cockroachdb.ts` near 29); mark it ambiguous, so a caller that retries a 503 does
+  not write twice (audit 3, L5).
