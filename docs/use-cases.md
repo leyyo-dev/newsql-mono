@@ -1,0 +1,115 @@
+# Use cases
+
+The reasons behind the features of leyyo/newsql-mono, written down so the examples, the tutorials
+and the getting-started guide (Phase 6 of `todo.md` in leyyo/common-mono) can tell the story behind
+each API. One section per feature: the situation a team meets, what a NestJS team does about it
+today, what Leyyo offers, and what it brings. The design is in `design.md`.
+
+The drivers have run only against local containers (CockroachDB, YugabyteDB, TiDB) and the Spanner
+emulator; running them on real clusters waits for accounts (todo [5]).
+
+## A distributed SQL database is just another SQL connection (2026-11-07)
+
+**Situation.** A team moves its ledger from PostgreSQL to CockroachDB, or adds TiDB for events.
+The code that runs statements, the query builder, the scheduler's SQL store and the health checks
+should not change.
+
+**In NestJS.** TypeORM has a `cockroachdb` driver type and Prisma a `cockroachdb` provider; TiDB and
+YugabyteDB run through the MySQL and PostgreSQL drivers with their quirks left to the team; Spanner
+has community TypeORM drivers or the Google client by hand.
+
+**What Leyyo offers.** CockroachDB, YugabyteDB and TiDB drivers extend the PostgreSQL and MySQL
+drivers of leyyo/sql-mono and reuse their library; Spanner extends `SqlBase` on
+`@google-cloud/spanner`. All of them live in the one pool `sqls`, are injected with `@InjectSql`,
+and register themselves as knex types.
+
+```ts
+NewsqlCockroachdb.create().configure(NEWSQL_COCKROACHDB_CONFIG).attach(); // NEWSQL_COCKROACHDB_*
+NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).attach();
+
+@Injectable()
+class LedgerService {
+  @InjectSql() accessor db!: SqlBase; // CockroachDB here, PostgreSQL elsewhere
+}
+```
+
+**What it brings.**
+
+- Everything built on SQL connections (`@leyyo/sql-knex`, `@leyyo/scheduler-sql`, the entity SQL
+  adapters, the hooks of `sqls.hook`) works on them without knowing them.
+- One `pg` and one `mysql2` per process: the wire-protocol drivers take the library through their
+  parent.
+- `sqls.get(SqlPostgres, name)` finds a CockroachDB or YugabyteDB connection too.
+
+## Conflicts that ask for a retry, and outcomes that must not be retried (2026-11-07)
+
+**Situation.** Distributed databases abort transactions that conflict and ask the client to retry
+(CockroachDB `40001`, TiDB 9007, Spanner `ABORTED`). An ambiguous commit is different: retrying it
+may write twice.
+
+**In NestJS.** The codes reach the application as the library gives them; a retry loop for
+CockroachDB is a known snippet each team copies.
+
+**What Leyyo offers.** Every retry request is `SqlDeadlockError` (409); `transaction` of
+`@leyyo/sql` runs the whole work again with `retries`. An unknown outcome is never
+`SqlDeadlockError`.
+
+```ts
+await db.transaction(async (tx) => { /* idempotent work */ }, { retries: 5 });
+```
+
+**What it brings.**
+
+- One class and one option for the retry on four databases, and on PostgreSQL and MySQL too.
+- A caller that retries on `SqlDeadlockError` never repeats an ambiguous commit.
+
+**Why it is shaped this way.** The retry runs the work again, so the work must do no more than its
+statements; the default is no retry. CockroachDB's `40003` (statement completion unknown) is still a
+plain `SqlUnavailableError`; marking it ambiguous, so that a caller retrying a 503 does not write
+twice, is planned (todo [7]).
+
+## A busy cluster is not a down cluster (2026-11-15)
+
+**Situation.** A connection marked down fails every statement until a probe opens it again. If a
+throttled request or one slow statement marks it down, a short load spike becomes an outage.
+
+**In NestJS.** Health indicators ping the database; what counts as "down" for the application's
+own calls is not defined.
+
+**What Leyyo offers.** Only a database that cannot be reached is `SqlUnavailableError` (503).
+A statement out of time is `SqlTimeoutError` (504: Spanner `DEADLINE_EXCEEDED`, TiKV timeouts); a
+quota or throttle is `NewsqlQuotaError`, a `SqlQuotaError` (429: Spanner `RESOURCE_EXHAUSTED`, a
+busy TiKV, SQLSTATE class `53`). Neither takes the connection down.
+
+**What it brings.**
+
+- Load spikes slow callers down without cutting them off.
+- A caller that catches `SqlQuotaError` handles throttling on every SQL database the same way.
+
+## Timeouts that stop the work on the server, schema changes included (2026-11-16)
+
+**Situation.** A client gives up on a slow statement, but the cluster keeps running it. On Spanner a
+schema change with a backfill can run for many minutes, longer than any statement limit.
+
+**In NestJS.** The library defaults; nobody cancels the server side.
+
+**What Leyyo offers.** CockroachDB and YugabyteDB get `statement_timeout` at connect; TiDB uses
+`KILL QUERY` through `@leyyo/sql-mysql`; Spanner sends the timeout as the gRPC deadline and cancels
+a schema change past `schemaTimeoutMs` (30 min by default), apart from `statementTimeoutMs` (5 min).
+
+**What it brings.**
+
+- A caller's timeout frees the cluster too.
+- Schema changes get a ceiling that fits them, never cut short by the statement limit.
+
+## Spanner's other dialect and features (planned, todo [4])
+
+Spanner's PostgreSQL dialect (`$1` parameters), the emulator without the environment variable,
+partitioned DML, mutations and stale reads are planned; until then they go through `native`, the
+`@google-cloud/spanner` client.
+
+## At parity with NestJS
+
+- CockroachDB through TypeORM's `cockroachdb` driver or Prisma's `cockroachdb` provider covers the
+  same connection and queries.
+- Setup, named connections and injection follow leyyo/sql-mono, at parity with `TypeOrmModule`.
