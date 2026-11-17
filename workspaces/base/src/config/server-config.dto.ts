@@ -11,26 +11,26 @@ import { SqlPoolConfig, type SqlServerOptions } from '@leyyo/sql';
  */
 export class NewsqlServerConfig implements SqlServerOptions {
   /** The host of the server. */
-  @Field('text') @Host() @Sealed() host!: string;
+  @Field('leyyo.core.PlainText') @Host() @Sealed() host!: string;
   /** The port; the driver's default port when missing. */
-  @Field('integer | undefined') @Port() @Sealed() port: number | undefined;
+  @Field('leyyo.core.Integer | undefined') @Port() @Sealed() port: number | undefined;
   /** The database. */
-  @Field('text') @Sealed() database!: string;
+  @Field('leyyo.core.PlainText') @Sealed() database!: string;
   /** The user. */
-  @Field('text') @Sealed() user!: string;
+  @Field('leyyo.core.PlainText') @Sealed() user!: string;
   /** The password; missing for a server without authentication. */
-  @Field('text | undefined') @Secret() @Sealed() password: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() password: string | undefined;
   /** The pool of connections. */
   @Field(SqlPoolConfig) pool!: SqlPoolConfig;
   /** How long opening a connection may take; 10 seconds when missing, `0` turns it off. */
-  @Field('integer | undefined') connectTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') connectTimeoutMs: number | undefined;
   /** How long a statement may run; 5 minutes when missing, `0` turns it off. */
-  @Field('integer | undefined') statementTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') statementTimeoutMs: number | undefined;
   /**
    * How long a stream waits for its reader to take the next row before it ends and gives its
    * connection back; 60 seconds when missing, `0` turns it off.
    */
-  @Field('integer | undefined') streamIdleTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') streamIdleTimeoutMs: number | undefined;
   /** Whether the connection is encrypted. */
   @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
 }

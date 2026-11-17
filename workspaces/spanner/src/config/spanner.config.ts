@@ -48,17 +48,18 @@ export interface NewsqlSpannerOptions {
 })
 export class NewsqlSpannerConfig implements NewsqlSpannerOptions {
   /** `NEWSQL_SPANNER_PROJECT_ID`, or `GOOGLE_CLOUD_PROJECT`. */
-  @Field('text | undefined') @Alias('GOOGLE_CLOUD_PROJECT') @Sealed() projectId: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Alias('GOOGLE_CLOUD_PROJECT') @Sealed() projectId:
+    string | undefined;
   /** `NEWSQL_SPANNER_INSTANCE`. */
-  @Field('text') @Sealed() instance!: string;
+  @Field('leyyo.core.PlainText') @Sealed() instance!: string;
   /** `NEWSQL_SPANNER_DATABASE`. */
-  @Field('text') @Sealed() database!: string;
+  @Field('leyyo.core.PlainText') @Sealed() database!: string;
   /** `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`; 5 minutes when missing, `0` turns it off. */
-  @Field('integer | undefined') statementTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') statementTimeoutMs: number | undefined;
   /** `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`; 30 minutes when missing, `0` turns it off. */
-  @Field('integer | undefined') schemaTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') schemaTimeoutMs: number | undefined;
   /** `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`; 10 seconds when missing, `0` turns it off. */
-  @Field('integer | undefined') acquireTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') acquireTimeoutMs: number | undefined;
   /** `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`; 5 seconds when missing, `0` turns it off. */
-  @Field('integer | undefined') cancelTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined') cancelTimeoutMs: number | undefined;
 }
