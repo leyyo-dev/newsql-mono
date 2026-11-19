@@ -4,11 +4,11 @@ import { PassThrough } from 'node:stream';
 import {
   config,
   DeveloperError,
-  logger,
   packageGuard,
   registry,
   Sealed,
   ServiceUnavailableError,
+  Logger,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
@@ -381,9 +381,9 @@ describe('[3.3] transactions', () => {
     internals._schemaTimeoutMs = 10;
     internals._cancelTimeoutMs = 20;
     const warn = vi.fn();
-    vi.spyOn(logger, 'named').mockReturnValue({ warn } as unknown as ReturnType<
-      typeof logger.named
-    >);
+    vi.spyOn(Logger.prototype as unknown as Record<'warn', unknown>, 'warn', 'get').mockReturnValue(
+      warn,
+    );
     try {
       const runWith = (cancel: () => Promise<unknown>): Promise<unknown> =>
         internals.run.call(

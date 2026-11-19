@@ -23,6 +23,8 @@ import { Spanner, type Database, type SpannerOptions } from '@google-cloud/spann
 import { NewsqlSpannerConfig, type NewsqlSpannerOptions } from './config/spanner.config.ts';
 import { NewsqlSpannerParam, type NewsqlSpannerType } from './param.ts';
 
+const log = logger.named('leyyo.newsql.NewsqlSpanner');
+
 /**
  * The setup of `NewsqlSpanner`: `.configure(...)`, `.native(...)` with the client options of
  * `@google-cloud/spanner` (`credentials`, `keyFilename`, `apiEndpoint`, ...; `projectId` of the
@@ -486,7 +488,7 @@ export class NewsqlSpanner
     } catch (e) {
       const code = this._grpcCodeOf(e);
       if (code === undefined || !CANCEL_GONE.has(code)) {
-        logger.named(this).warn('A timed-out schema change could not be stopped on the server', e, {
+        log.warn('A timed-out schema change could not be stopped on the server', e, {
           database: this.name,
         });
       }

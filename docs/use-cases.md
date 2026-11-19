@@ -55,7 +55,12 @@ CockroachDB is a known snippet each team copies.
 `SqlDeadlockError`.
 
 ```ts
-await db.transaction(async (tx) => { /* idempotent work */ }, { retries: 5 });
+await db.transaction(
+  async (tx) => {
+    /* idempotent work */
+  },
+  { retries: 5 },
+);
 ```
 
 **What it brings.**
