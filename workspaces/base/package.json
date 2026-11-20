@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/newsql",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "The NewSQL base of the Leyyo platform: the NewsqlBase type and the server config of the NewSQL drivers of @leyyo/sql",
   "keywords": [
     "leyyo",
@@ -60,6 +60,8 @@
   },
   "devDependencies": {
     "@leyyo/core": "^2.0.0",
-    "@leyyo/sql": "^2.0.4"
+    "@leyyo/migrate": "^2.0.5",
+    "@leyyo/sql": "^2.0.4",
+    "@leyyo/sql-migrate": "^2.0.4"
   }
 }

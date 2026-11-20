@@ -18,6 +18,10 @@ A NewSQL database is a SQL database. Its connections belong in the pool of `@ley
 - the shared suite `sqlSuite` of `@leyyo/sql/testing` checks every driver;
 - what builds on SQL connections (`@leyyo/sql-knex`, `@leyyo/scheduler-sql`, the SQL drivers of
   other monorepos) works on them without knowing them.
+- `@leyyo/sql-migrate` runs their migrations and seeds like those of every SQL connection
+  (`leyyo migrate sql --cockroachdb`, `SQL_MIGRATE_ON_START`), with a dialect per database of its
+  own (decided 2026-11-20): no `@leyyo/newsql-migrate`, so one history, one lock and one command
+  cover a service whose SQL connections mix PostgreSQL and CockroachDB;
 - the hooks of `sqls.hook(...)` (`docs/hooks.md` of leyyo/common-mono) hear them open and close
   like every SQL connection: area `sql`, their own `tech` (`cockroachdb`), the password of their
   config (`NewsqlServerConfig`, `@Secret()`) as a digest. No `newsqls.hook(...)`, no `NewsqlHook`.

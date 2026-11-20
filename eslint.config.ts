@@ -129,6 +129,8 @@ export default defineConfig(
             'testMatch.*',
             'testKit.assert*',
             'expectTypeOf',
+            // migrateCheck of workspaces/base/test asserts the migrations of a driver's server.
+            'migrateCheck',
           ],
         },
       ],

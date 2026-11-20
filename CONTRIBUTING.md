@@ -67,6 +67,10 @@ standard TC39 decorators, `@leyyo/core` imported first.
   package's `guard.test.ts`; `testTool` of `@leyyo/core/testing` gives the config sources, the
   rejection readers, `settle` and the server keys (`envOf`). The attach tests of the drivers keep
   their own `test/fixtures/attacher.ts`: they also check a setup created from another package.
+- The migrations of `@leyyo/sql-migrate` run on every driver's server through one check,
+  `migrateCheck` of `workspaces/base/test/migrate-check.ts` (`[3.9]` of each driver's test), given
+  the driver's statements; `@leyyo/sql-migrate` and `@leyyo/migrate` are dev dependencies of
+  `workspaces/base` for it.
 - Every driver runs the shared suite of `@leyyo/sql/testing` (`sqlSuite`) through its own config
   when its host is set, and skips it otherwise; the memory implementation of SQL (`prv.6.8`) is
   SQLite in memory, in `@leyyo/sql-sqlite`.

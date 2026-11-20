@@ -25,6 +25,7 @@ import { NewsqlCockroachdb, NewsqlCockroachdbConfig } from '@leyyo/newsql-cockro
 import '@leyyo/newsql-cockroachdb/knex';
 import { knexes, SqlKnex, SqlKnexHost, sqlKnexTypes } from '@leyyo/sql-knex';
 import { attachHere, createHere } from './fixtures/attacher.ts';
+import { migrateCheck } from '../../base/test/migrate-check.ts';
 
 // Runs against a real server when NEWSQL_COCKROACHDB_HOST is set, with the other NEWSQL_COCKROACHDB_* keys of
 // its config; skipped otherwise.
@@ -311,4 +312,31 @@ describe('[3.8] settings out of range', () => {
     });
     assert.throws(() => config.get(NewsqlCockroachdbConfig));
   });
+});
+
+describe.skipIf(!isSet)('[3.9] migrations', () => {
+  beforeAll(() => {
+    config.load({ sources: [envSource()] });
+  });
+
+  afterEach(() => {
+    sqls.$testReset();
+  });
+
+  test('[3.9.1] CockroachDB: an advisory lock of the cluster, the steps beside it: files and steps in code run once, though two runs start at once', async () => {
+    const db = NewsqlCockroachdb.create(`migrate-${String(Date.now())}`)
+      .configure(config.get(NewsqlCockroachdbConfig))
+      .attach();
+    await db.connect();
+    try {
+      await migrateCheck(db, {
+        create: (t) => `CREATE TABLE ${t} (id INT8 PRIMARY KEY, name STRING NOT NULL)`,
+        insert: (t, id, name) => `INSERT INTO ${t} (id, name) VALUES (${String(id)}, '${name}')`,
+        drop: (t) => `DROP TABLE IF EXISTS ${t}`,
+        dropHistory: ['DROP TABLE IF EXISTS leyyo_migrations'],
+      });
+    } finally {
+      await db.close();
+    }
+  }, 120_000);
 });

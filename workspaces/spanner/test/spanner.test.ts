@@ -32,6 +32,7 @@ import {
   type NewsqlSpannerType,
 } from '@leyyo/newsql-spanner';
 import { attachHere, createHere } from './fixtures/attacher.ts';
+import { migrateCheck } from '../../base/test/migrate-check.ts';
 
 // Runs against the emulator when SPANNER_EMULATOR_HOST is set (host:port, read by the library
 // itself); the suite creates the instance and the database it needs. Skipped otherwise.
@@ -745,4 +746,32 @@ describe('[3.8] settings out of range', () => {
     });
     assert.throws(() => config.get(NewsqlSpannerConfig));
   });
+});
+
+describe.skipIf(emulator === undefined)('[3.9] migrations', () => {
+  beforeAll(prepare, 60_000);
+
+  afterEach(() => {
+    sqls.$testReset();
+  });
+
+  test('[3.9.1] Spanner: a lease row, schema changes outside transactions; files and steps in code run once (one run on the emulator)', async () => {
+    const db = NewsqlSpanner.create(`migrate-${String(Date.now())}`)
+      .configure({ projectId: PROJECT, instance: INSTANCE, database: DATABASE })
+      .attach();
+    await db.connect();
+    try {
+      await migrateCheck(db, {
+        create: (t) =>
+          `CREATE TABLE ${t} (id INT64 NOT NULL, name STRING(100) NOT NULL) PRIMARY KEY (id)`,
+        insert: (t, id, name) => `INSERT INTO ${t} (id, name) VALUES (${String(id)}, '${name}')`,
+        drop: (t) => `DROP TABLE ${t}`,
+        dropHistory: ['DROP TABLE leyyo_migrations', 'DROP TABLE leyyo_migrations_lease'],
+        oneRun:
+          'the emulator runs one schema change or read-write transaction at a time; Spanner itself takes the lease checks of a waiting pod beside the DDL',
+      });
+    } finally {
+      await db.close();
+    }
+  }, 180_000);
 });

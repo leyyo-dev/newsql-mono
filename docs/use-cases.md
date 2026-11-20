@@ -107,6 +107,37 @@ a schema change past `schemaTimeoutMs` (30 min by default), apart from `statemen
 - A caller's timeout frees the cluster too.
 - Schema changes get a ceiling that fits them, never cut short by the statement limit.
 
+## Migrations of a distributed SQL database, one pod at a time (2026-11-20)
+
+**Situation.** Velo's order service moves its ledger to CockroachDB and its catalog to Spanner,
+next to a PostgreSQL connection it keeps. Each deploy brings new tables and indexes, and three
+pods start at once.
+
+**In NestJS.** TypeORM's migrations run on CockroachDB with their own history table but no lock,
+so two pods may run the same step; Spanner has no TypeORM migrations, and teams run `gcloud
+spanner databases ddl update` from CI.
+
+**What Leyyo offers.** The NewSQL connections are SQL connections of `@leyyo/sql`, so
+`@leyyo/sql-migrate` runs their files (`migrations/cockroachdb/ledger/V001__accounts.sql`) and
+steps in code with those of PostgreSQL, under one command (`leyyo migrate sql`). Each database
+gets its own lock: an advisory lock on CockroachDB and YugabyteDB, `GET_LOCK` on TiDB, a lease row
+written in short transactions on Spanner, whose transactions cannot stay open while schema changes
+run.
+
+```ts
+migrations.define({ connection: 'ledger', version: 3, name: 'fill-balances', up: fill });
+// leyyo migrate sql --cockroachdb ledger   or   SQL_MIGRATE_ON_START=true
+```
+
+**What it brings.**
+
+- One history and one command for every SQL connection, distributed or not.
+- No pod runs a step twice, also on Spanner, which has no lock.
+
+**Why it is shaped this way.** A package of its own would repeat the engine's selection and the
+SQL area's files for databases that already sit in the SQL pool; a dialect per database is what
+actually differs.
+
 ## Spanner's other dialect and features (planned, todo [4])
 
 Spanner's PostgreSQL dialect (`$1` parameters), the emulator without the environment variable,

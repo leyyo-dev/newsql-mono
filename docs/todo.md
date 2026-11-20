@@ -9,7 +9,9 @@
   environment variable (`emulatorHost` in `.sql(...)`), partitioned DML, mutations and stale
   reads; until then through `native`.
 - [5][acc] **Real clusters**: the suites ran only against local containers (CockroachDB,
-  YugabyteDB, TiDB) and the Spanner emulator; run them on real clusters.
+  YugabyteDB, TiDB) and the Spanner emulator; run them on real clusters, the migrations (`[3.9]`)
+  included: CockroachDB's advisory lock across nodes, Spanner's lease row and schema changes on a
+  real instance.
 
 ## From the notes (user, 2026-11-17)
 
