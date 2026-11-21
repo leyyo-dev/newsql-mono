@@ -1,9 +1,16 @@
 /** The default port of a NewSQL database, given when nothing else gives one. */
-export class NewsqlPorts {
+export interface NewsqlPorts {
   /**
    * The options with `port` set to `defaultPort` when neither they nor the library options of
    * `.native(...)` give one; the options as they are otherwise.
    */
+  withDefault<O extends { readonly port?: number | undefined }>(
+    options: O,
+    library: unknown,
+    defaultPort: number,
+  ): O;
+}
+class NewsqlPortsImpl implements NewsqlPorts {
   withDefault<O extends { readonly port?: number | undefined }>(
     options: O,
     library: unknown,
@@ -20,4 +27,4 @@ export class NewsqlPorts {
 }
 
 /** Gives the NewSQL drivers their default ports. */
-export const newsqlPorts = new NewsqlPorts();
+export const newsqlPorts: NewsqlPorts = new NewsqlPortsImpl();
