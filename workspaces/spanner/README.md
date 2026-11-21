@@ -45,25 +45,34 @@ import { NEWSQL_SPANNER_CONFIG, NewsqlSpanner } from '@leyyo/newsql-spanner';
 
 const main = NewsqlSpanner.create().configure(NEWSQL_SPANNER_CONFIG).attach(); // NEWSQL_SPANNER_*
 const orders = NewsqlSpanner.create('orders')
-  .configure({ projectId: 'my-project', instance: 'main', database: 'orders' })
-  .native({ keyFilename }) // the client options of @google-cloud/spanner
+  .configure({
+    projectId: 'my-project',
+    instance: 'main',
+    database: 'orders',
+    impersonateServiceAccount: 'orders@my-project.iam.gserviceaccount.com', // optional
+  })
   .attach();
 
 await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name: 'Ada' });
 ```
 
-| Key                                                 | Field                |
-| --------------------------------------------------- | -------------------- |
-| `NEWSQL_SPANNER_PROJECT_ID`, `GOOGLE_CLOUD_PROJECT` | `projectId`          |
-| `NEWSQL_SPANNER_INSTANCE`                           | `instance`           |
-| `NEWSQL_SPANNER_DATABASE`                           | `database`           |
-| `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`               | `statementTimeoutMs` |
-| `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`                  | `schemaTimeoutMs`    |
-| `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`                 | `acquireTimeoutMs`   |
-| `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`                  | `cancelTimeoutMs`    |
+| Key                                                 | Field                       |
+| --------------------------------------------------- | --------------------------- |
+| `NEWSQL_SPANNER_PROJECT_ID`, `GOOGLE_CLOUD_PROJECT` | `projectId`                 |
+| `NEWSQL_SPANNER_CREDENTIALS_JSON`                   | `credentialsJson`           |
+| `NEWSQL_SPANNER_IMPERSONATE_SERVICE_ACCOUNT`        | `impersonateServiceAccount` |
+| `NEWSQL_SPANNER_INSTANCE`                           | `instance`                  |
+| `NEWSQL_SPANNER_DATABASE`                           | `database`                  |
+| `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`               | `statementTimeoutMs`        |
+| `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`                  | `schemaTimeoutMs`           |
+| `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`                 | `acquireTimeoutMs`          |
+| `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`                  | `cancelTimeoutMs`           |
 
-- The options name the project, the instance and the database instead of a host and a user; the
-  credentials are the client's (Application Default Credentials, or `.native(...)`).
+- The options name the project, the instance and the database instead of a host and a user.
+  The credentials are those of `@leyyo/cloud-gcp`: `credentialsJson` (a service account key or a
+  Workload Identity Federation configuration, secret) and `impersonateServiceAccount`; without
+  them Application Default Credentials, and none on the emulator (`SPANNER_EMULATOR_HOST`). A
+  login of `.native(...)` (`authClient`, `credentials`, `keyFilename`) wins over them.
   `GOOGLE_CLOUD_PROJECT`, which the client reads too, is the alias of the project.
 - Parameters are named (`@id`, `@name`) and given as an object; an array is a `DeveloperError`.
   Every parameter is sent with its type; see "Parameter types" below.
@@ -143,15 +152,17 @@ library. The same holds in a transaction, a batch and a stream.
 
 ## Environment variables
 
-| Key                                   | Type                 | Default    | Secret | Aliases                |
-| ------------------------------------- | -------------------- | ---------- | ------ | ---------------------- |
-| `NEWSQL_SPANNER_PROJECT_ID`           | text \| undefined    | (optional) |        | `GOOGLE_CLOUD_PROJECT` |
-| `NEWSQL_SPANNER_INSTANCE`             | text                 | (required) |        |                        |
-| `NEWSQL_SPANNER_DATABASE`             | text                 | (required) |        |                        |
-| `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS` | integer \| undefined | (optional) |        |                        |
-| `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`    | integer \| undefined | (optional) |        |                        |
-| `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`   | integer \| undefined | (optional) |        |                        |
-| `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`    | integer \| undefined | (optional) |        |                        |
+| Key                                          | Type                 | Default    | Secret | Aliases                |
+| -------------------------------------------- | -------------------- | ---------- | ------ | ---------------------- |
+| `NEWSQL_SPANNER_PROJECT_ID`                  | text \| undefined    | (optional) |        | `GOOGLE_CLOUD_PROJECT` |
+| `NEWSQL_SPANNER_CREDENTIALS_JSON`            | text \| undefined    | (optional) | secret |                        |
+| `NEWSQL_SPANNER_IMPERSONATE_SERVICE_ACCOUNT` | text \| undefined    | (optional) |        |                        |
+| `NEWSQL_SPANNER_INSTANCE`                    | text                 | (required) |        |                        |
+| `NEWSQL_SPANNER_DATABASE`                    | text                 | (required) |        |                        |
+| `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`        | integer \| undefined | (optional) |        |                        |
+| `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`           | integer \| undefined | (optional) |        |                        |
+| `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`          | integer \| undefined | (optional) |        |                        |
+| `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`           | integer \| undefined | (optional) |        |                        |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

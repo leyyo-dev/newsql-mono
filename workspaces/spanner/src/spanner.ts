@@ -20,15 +20,19 @@ import {
   type SqlTransactionOptions,
 } from '@leyyo/sql';
 import { Spanner, type Database, type SpannerOptions } from '@google-cloud/spanner';
+import { gcpCredentials } from '@leyyo/cloud-gcp';
 import { NewsqlSpannerConfig, type NewsqlSpannerOptions } from './config/spanner.config.ts';
 import { NewsqlSpannerParam, type NewsqlSpannerType } from './param.ts';
 
 const log = logger.named('leyyo.newsql.NewsqlSpanner');
 
+/** The keys of the client's options that log in; one of them wins over the credential options. */
+const LOGIN_KEYS = ['authClient', 'credentials', 'keyFilename'] as const;
+
 /**
  * The setup of `NewsqlSpanner`: `.configure(...)`, `.native(...)` with the client options of
- * `@google-cloud/spanner` (`credentials`, `keyFilename`, `apiEndpoint`, ...; `projectId` of the
- * options wins), `.attach()`.
+ * `@google-cloud/spanner` (`authClient`, `credentials`, `keyFilename`, `apiEndpoint`, ...; a login
+ * here wins over the credential options, `projectId` of the options wins), `.attach()`.
  */
 export class NewsqlSpannerSetup extends SqlSetup<
   NewsqlSpanner,
@@ -154,6 +158,14 @@ export class NewsqlSpanner
     this._library = library ?? {};
   }
 
+  /**
+   * Makes the client and runs `SELECT 1`. The login is the one of `.native(...)` (`authClient`,
+   * `credentials`, `keyFilename`) when it gives one, else the credentials of `@leyyo/cloud-gcp`
+   * when the options name a source, else Application Default Credentials; never one on the
+   * emulator (`SPANNER_EMULATOR_HOST`).
+   * @throws {DeveloperError} `leyyo.cloud.gcp.invalid-credentials` when `credentialsJson` is not a
+   * JSON object.
+   */
   protected async open(options: NewsqlSpannerOptions): Promise<Database> {
     const timeout = this._statementTimeoutOf(options);
     this._timeoutMs = timeout > 0 ? timeout : undefined;
@@ -161,8 +173,23 @@ export class NewsqlSpanner
     this._schemaTimeoutMs = schemaTimeout > 0 ? schemaTimeout : undefined;
     const cancelTimeout = this._cancelTimeoutOf(options);
     this._cancelTimeoutMs = cancelTimeout > 0 ? cancelTimeout : undefined;
+    // Read by name: the library marks `credentials` and `keyFilename` deprecated, yet they still log in.
+    const hasOwnLogin = LOGIN_KEYS.some(
+      (i) => (this._library as Record<string, unknown>)[i] !== undefined,
+    );
+    const isEmulator = process.env['SPANNER_EMULATOR_HOST'] !== undefined;
+    const login =
+      hasOwnLogin || isEmulator || !gcpCredentials.hasSource(options)
+        ? {}
+        : {
+            // The client takes an AuthClient, and its google-auth-library may be another copy; it is duck typed.
+            authClient: (await (
+              await gcpCredentials.authOf(options)
+            ).getClient()) as unknown as NonNullable<SpannerOptions['authClient']>,
+          };
     const spanner = new Spanner({
       ...this._library,
+      ...login,
       ...(options.projectId === undefined ? {} : { projectId: options.projectId }),
     });
     const database = spanner

@@ -1,13 +1,16 @@
-import { Alias, Config, Field, Sealed } from '@leyyo/core';
+import { Config, Field, Sealed } from '@leyyo/core';
 import { sqlLimits } from '@leyyo/sql';
+import { gcpCredentials, type GcpCredentialsOptions } from '@leyyo/cloud-gcp';
 
 /** The FQN of `NewsqlSpannerConfig`, its token in `.configure(...)`. */
 export const NEWSQL_SPANNER_CONFIG = 'leyyo.newsql.spanner.NewsqlSpannerConfig';
 
-/** The options of a Spanner connection: which database, instead of a host and a user. */
-export interface NewsqlSpannerOptions {
-  /** The Google Cloud project; the project of the credentials when missing. */
-  readonly projectId?: string | undefined;
+/**
+ * The options of a Spanner connection: which database, instead of a host and a user, and the
+ * project and the credentials of `@leyyo/cloud-gcp` (a key or federation JSON, a service account
+ * to act as; Application Default Credentials without them).
+ */
+export interface NewsqlSpannerOptions extends GcpCredentialsOptions {
   /** The Spanner instance. */
   readonly instance: string;
   /** The database in the instance. */
@@ -39,17 +42,19 @@ export interface NewsqlSpannerOptions {
 /**
  * The config of a Spanner connection, `NEWSQL_SPANNER_*`, read only when a connection uses it
  * (`.configure(NEWSQL_SPANNER_CONFIG)`). The project falls back to `GOOGLE_CLOUD_PROJECT`, which
- * the client library reads too. The credentials and `SPANNER_EMULATOR_HOST` stay the library's.
+ * the client library reads too. The credential fields come from `@leyyo/cloud-gcp`
+ * (`NEWSQL_SPANNER_PROJECT_ID` or `GOOGLE_CLOUD_PROJECT`, `_CREDENTIALS_JSON`,
+ * `_IMPERSONATE_SERVICE_ACCOUNT`); `SPANNER_EMULATOR_HOST` stays the library's.
  */
 @Config(NEWSQL_SPANNER_CONFIG, {
   prefix: 'NEWSQL_SPANNER',
   onDemand: true,
   validate: (values) => sqlLimits.check(values),
 })
-export class NewsqlSpannerConfig implements NewsqlSpannerOptions {
-  /** `NEWSQL_SPANNER_PROJECT_ID`, or `GOOGLE_CLOUD_PROJECT`. */
-  @Field('leyyo.core.PlainText | undefined') @Alias('GOOGLE_CLOUD_PROJECT') @Sealed() projectId:
-    string | undefined;
+export class NewsqlSpannerConfig
+  extends gcpCredentials.fieldsOf(Object)
+  implements NewsqlSpannerOptions
+{
   /** `NEWSQL_SPANNER_INSTANCE`. */
   @Field('leyyo.core.PlainText') @Sealed() instance!: string;
   /** `NEWSQL_SPANNER_DATABASE`. */

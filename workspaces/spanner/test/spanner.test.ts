@@ -4,6 +4,7 @@ import { PassThrough } from 'node:stream';
 import {
   config,
   DeveloperError,
+  envSource,
   packageGuard,
   registry,
   Sealed,
@@ -24,7 +25,9 @@ import {
 } from '@leyyo/sql';
 import { NewsqlQuotaError } from '@leyyo/newsql';
 import { sqlSuite } from '@leyyo/sql/testing';
+import { gcpCredentials } from '@leyyo/cloud-gcp';
 import {
+  NEWSQL_SPANNER_CONFIG,
   NewsqlSpanner,
   NewsqlSpannerConfig,
   NewsqlSpannerParam,
@@ -508,7 +511,13 @@ describe('[3.4] sealed fields', () => {
       .decoratorsOf(NewsqlSpannerConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
       .sort();
-    testMatch.same(sealed, ['database', 'instance', 'projectId']);
+    testMatch.same(sealed, [
+      'credentialsJson',
+      'database',
+      'impersonateServiceAccount',
+      'instance',
+      'projectId',
+    ]);
   });
 });
 
@@ -774,4 +783,68 @@ describe.skipIf(emulator === undefined)('[3.9] migrations', () => {
       await db.close();
     }
   }, 180_000);
+});
+
+describe('[3.10] credentials', () => {
+  afterEach(() => {
+    sqls.$testReset();
+    config.$testReset();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  /** Connects without a server and tells whether the credentials of @leyyo/cloud-gcp were asked. */
+  const askedOf = async (
+    options: Record<string, unknown>,
+    native: Record<string, unknown> = {},
+  ): Promise<boolean> => {
+    // No server: the statement and the closes (which end the sessions) are left out.
+    vi.spyOn(spanner.Database.prototype, 'run').mockResolvedValue([[]] as never);
+    vi.spyOn(spanner.Database.prototype, 'close').mockResolvedValue(undefined as never);
+    vi.spyOn(spanner.Spanner.prototype, 'close').mockReturnValue(undefined);
+    const authOf = vi.spyOn(gcpCredentials, 'authOf').mockResolvedValue({
+      getClient: () => Promise.resolve({ getRequestHeaders: () => Promise.resolve(new Headers()) }),
+    } as unknown as Awaited<ReturnType<typeof gcpCredentials.authOf>>);
+    authOf.mockClear();
+    const db = NewsqlSpanner.create(`c${String(Math.random()).slice(2)}`)
+      .configure({ projectId: 'velo', instance: 'i', database: 'd', ...options })
+      .native(native)
+      .attach();
+    await db.connect();
+    await db.close();
+    return authOf.mock.calls.length > 0;
+  };
+
+  test('[3.10.1] the credential fields of @leyyo/cloud-gcp are read under NEWSQL_SPANNER_*', () => {
+    vi.stubEnv('NEWSQL_SPANNER_INSTANCE', 'i');
+    vi.stubEnv('NEWSQL_SPANNER_DATABASE', 'd');
+    vi.stubEnv('NEWSQL_SPANNER_CREDENTIALS_JSON', '{"type":"service_account"}');
+    vi.stubEnv('NEWSQL_SPANNER_IMPERSONATE_SERVICE_ACCOUNT', 'sql@velo.iam.gserviceaccount.com');
+    const db = NewsqlSpanner.create().configure(NEWSQL_SPANNER_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    testMatch.like(db.$leyyo.options(), {
+      credentialsJson: '{"type":"service_account"}',
+      impersonateServiceAccount: 'sql@velo.iam.gserviceaccount.com',
+    });
+  });
+
+  test('[3.10.2] asks @leyyo/cloud-gcp only with a source, never with a login of .native(...) or on the emulator', async () => {
+    vi.stubEnv('SPANNER_EMULATOR_HOST', undefined);
+    const source = { impersonateServiceAccount: 'sql@velo.iam.gserviceaccount.com' };
+    assert.equal(await askedOf({}), false);
+    assert.equal(await askedOf(source), true);
+    const own = { getRequestHeaders: () => Promise.resolve(new Headers()) };
+    assert.equal(await askedOf(source, { authClient: own }), false);
+    vi.stubEnv('SPANNER_EMULATOR_HOST', 'localhost:9010');
+    assert.equal(await askedOf(source), false);
+  });
+
+  test('[3.10.3] credentials that are not a JSON object fail at connect', async () => {
+    vi.stubEnv('SPANNER_EMULATOR_HOST', undefined);
+    const db = NewsqlSpanner.create('bad-json')
+      .configure({ instance: 'i', database: 'd', credentialsJson: 'not json' })
+      .attach();
+    const error = await testTool.rejectionOf(db.connect());
+    assert.match(JSON.stringify(error), /leyyo\.cloud\.gcp\.invalid-credentials/);
+  });
 });
