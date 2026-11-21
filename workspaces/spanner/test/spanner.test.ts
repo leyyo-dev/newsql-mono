@@ -40,7 +40,7 @@ const emulator = testTool.envOf('SPANNER_EMULATOR')['host'];
 if (emulator !== undefined) {
   // Off Google Cloud the auth library looks for its metadata server on every call and waits for
   // it to time out; the emulator needs no credentials.
-  process.env['METADATA_SERVER_DETECTION'] = 'none';
+  vi.stubEnv('METADATA_SERVER_DETECTION', 'none');
   // The emulator answers a failing statement after seconds, and the client tries some again.
   vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
 }
