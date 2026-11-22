@@ -3,7 +3,7 @@
 Leyyo monorepo of NewSQL databases (the leyyo `mon` rules). Every package is a driver of the SQL
 base `@leyyo/sql` of leyyo/sql-mono: `@leyyo/newsql-{role}` in `workspaces/{role}`. There is no
 base package; the root `workspaces` field lists the drivers. The design and its decisions are in
-`docs/design.md`, the later phases in `docs/todo.md`; `workspaces.md` lists the drivers planned.
+`docs/design.md`, the later phases in `docs/todo.md` of leyyo/common-mono; `workspaces.md` lists the drivers planned.
 The developer tools (version, commit, publish, banner) come from the global leyyo CLI
 (`npm i -g @leyyo/cli-runner`); nothing a CI runs needs it.
 
