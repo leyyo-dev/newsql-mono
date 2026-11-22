@@ -31,8 +31,8 @@ export function serverHooksSuite(target: ServerHooksTarget): void {
     sqls.$testReset();
   });
 
-  describe('[4.1] hooks', () => {
-    test('[4.1.1] the connection reports through sqls.hook with its tech; the password as a digest', async () => {
+  describe('hooks', () => {
+    test('[newsql-t24] the connection reports through sqls.hook with its tech; the password as a digest', async () => {
       const proto = target.driver.prototype as {
         open(): Promise<unknown>;
         shut(): Promise<void>;

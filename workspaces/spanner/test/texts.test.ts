@@ -9,8 +9,8 @@ const texts = JSON.parse(
   readFileSync(new URL('../src/assets/i18n/en.json', import.meta.url), 'utf8'),
 ) as Record<string, Record<string, string>>;
 
-describe('[5.1] texts', () => {
-  test('[5.1.1] every NewsqlSpannerTypeName has its en text, and nothing else is there', () => {
+describe('texts', () => {
+  test('[newsql-t74] every NewsqlSpannerTypeName has its en text, and nothing else is there', () => {
     const literal = texts['leyyo.newsql.spanner.NewsqlSpannerTypeName'] ?? {};
     testMatch.same(Object.keys(literal).sort(), [...NewsqlSpannerTypeNameItems].sort());
     for (const value of NewsqlSpannerTypeNameItems) {

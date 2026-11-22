@@ -31,7 +31,7 @@ interface Opener {
 
 const SQL: SqlServerOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
 
-describe.skipIf(!isSet)('[2] TiDB server', () => {
+describe.skipIf(!isSet)('TiDB server', () => {
   beforeAll(() => {
     config.load({ sources: [envSource()] });
   });
@@ -52,12 +52,12 @@ describe.skipIf(!isSet)('[2] TiDB server', () => {
   });
 });
 
-describe('[3.1] setup', () => {
+describe('setup', () => {
   afterEach(() => {
     sqls.$testReset();
   });
 
-  test('[3.1.1] is a MySQL connection of its own tech, in the pool of @leyyo/sql', () => {
+  test('[newsql-t75] is a MySQL connection of its own tech, in the pool of @leyyo/sql', () => {
     const db = NewsqlTidb.create('ti').configure(SQL).attach();
     assert.ok(db instanceof NewsqlTidb);
     assert.equal(db.tech, 'tidb');
@@ -65,7 +65,7 @@ describe('[3.1] setup', () => {
     assert.equal(sqls.get(SqlMysql, 'ti'), db);
   });
 
-  test('[3.1.2] connects to port 4000 when none is given', async () => {
+  test('[newsql-t76] connects to port 4000 when none is given', async () => {
     const open = vi
       .spyOn(SqlMysql.prototype as unknown as Opener, 'open')
       .mockRejectedValue(new Error('stop'));
@@ -79,7 +79,7 @@ describe('[3.1] setup', () => {
   });
 });
 
-describe('[3.2] error mapping', () => {
+describe('error mapping', () => {
   afterEach(() => {
     sqls.$testReset();
   });
@@ -88,7 +88,7 @@ describe('[3.2] error mapping', () => {
   const mysqlError = (errno: number): Error =>
     Object.assign(new Error('tidb failed'), { errno, code: 'ER_UNKNOWN' });
 
-  test('[3.2.1] maps the error numbers of TiDB and keeps those of MySQL', () => {
+  test('[newsql-t77] maps the error numbers of TiDB and keeps those of MySQL', () => {
     const db = NewsqlTidb.create().configure(SQL).attach();
     const cases: [number, abstract new (...args: never[]) => object][] = [
       [9007, SqlDeadlockError],
@@ -104,7 +104,7 @@ describe('[3.2] error mapping', () => {
     }
   });
 
-  test('[3.2.2] a busy or slow TiKV is a quota or a timeout and leaves the connection up', () => {
+  test('[newsql-t78] a busy or slow TiKV is a quota or a timeout and leaves the connection up', () => {
     const db = NewsqlTidb.create().configure(SQL).attach();
     const cases: [number, abstract new (...args: never[]) => object][] = [
       [9002, SqlTimeoutError],
@@ -119,14 +119,14 @@ describe('[3.2] error mapping', () => {
   });
 });
 
-describe('[3.3] knex', () => {
+describe('knex', () => {
   afterEach(async () => {
     await new SqlKnexHost().close();
     knexes.$testReset();
     sqls.$testReset();
   });
 
-  test('[3.3.1] importing /knex registers the type of the knexes', async () => {
+  test('[newsql-t79] importing /knex registers the type of the knexes', async () => {
     const entry = sqlKnexTypes.find('tidb');
     assert.equal(entry?.packageName, '@leyyo/newsql-tidb');
     assert.equal(await entry.load(), NewsqlTidb);
@@ -134,17 +134,20 @@ describe('[3.3] knex', () => {
     assert.equal(kx.type, 'tidb');
   });
 
-  test.skipIf(!isSet)('[3.3.2] runs on a connection of its own, read from the config', async () => {
-    config.load({ sources: [envSource()] });
-    const kx = SqlKnex.create().configure('tidb').attach();
-    await new SqlKnexHost().resolve();
-    assert.equal(kx.isOwned, true);
-    const rows: unknown = await kx.native.raw('SELECT 1 AS one');
-    assert.notEqual(rows, undefined);
-  });
+  test.skipIf(!isSet)(
+    '[newsql-t80] runs on a connection of its own, read from the config',
+    async () => {
+      config.load({ sources: [envSource()] });
+      const kx = SqlKnex.create().configure('tidb').attach();
+      await new SqlKnexHost().resolve();
+      assert.equal(kx.isOwned, true);
+      const rows: unknown = await kx.native.raw('SELECT 1 AS one');
+      assert.notEqual(rows, undefined);
+    },
+  );
 });
 
-describe.skipIf(!isSet)('[3.4] transactions', () => {
+describe.skipIf(!isSet)('transactions', () => {
   beforeAll(() => {
     config.load({ sources: [envSource()] });
   });
@@ -153,7 +156,7 @@ describe.skipIf(!isSet)('[3.4] transactions', () => {
     sqls.$testReset();
   });
 
-  test('[3.4.1] serializable is refused; a conflict runs the work once by default, retries again', async () => {
+  test('[newsql-t81] serializable is refused; a conflict runs the work once by default, retries again', async () => {
     const db = NewsqlTidb.create('tx-check').configure(config.get(NewsqlTidbConfig)).attach();
     await db.connect();
     try {
@@ -180,8 +183,8 @@ describe.skipIf(!isSet)('[3.4] transactions', () => {
   });
 });
 
-describe('[3.5] sealed fields', () => {
-  test('[3.5.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+describe('sealed fields', () => {
+  test('[newsql-t82] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
     const sealed = registry
       .decoratorsOf(NewsqlTidbConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
@@ -190,12 +193,12 @@ describe('[3.5] sealed fields', () => {
   });
 });
 
-describe('[3.6] only the application attaches', () => {
+describe('only the application attaches', () => {
   afterEach(() => {
     sqls.$testReset();
   });
 
-  test('[3.6.1] a connection created or attached by the code of another package is refused; the application may', () => {
+  test('[newsql-t83] a connection created or attached by the code of another package is refused; the application may', () => {
     packageGuard.register(
       '@test/newsql-attacher',
       new URL('./fixtures/attacher.ts', import.meta.url).href,
@@ -222,13 +225,13 @@ describe('[3.6] only the application attaches', () => {
   });
 });
 
-describe('[3.7] a timed-out statement is stopped on the server', () => {
+describe('a timed-out statement is stopped on the server', () => {
   afterEach(() => {
     config.$testReset();
     sqls.$testReset();
   });
 
-  test('[3.7.1] the config reads the kill timeout; a missing one stays to the default of @leyyo/sql-mysql', () => {
+  test('[newsql-t84] the config reads the kill timeout; a missing one stays to the default of @leyyo/sql-mysql', () => {
     const keys = { NEWSQL_TIDB_HOST: 'db', NEWSQL_TIDB_DATABASE: 'd', NEWSQL_TIDB_USER: 'u' };
     config.load({ sources: [testTool.source({ ...keys, NEWSQL_TIDB_KILL_TIMEOUT_MS: '0' })] });
     assert.equal(config.get(NewsqlTidbConfig).killTimeoutMs, 0);
@@ -240,7 +243,7 @@ describe('[3.7] a timed-out statement is stopped on the server', () => {
   // TiDB answers KILL QUERY on any of its servers (global kill, on by default since 6.1); the kill
   // is `killQuery` of @leyyo/sql-mysql.
   test.skipIf(!isSet)(
-    '[3.7.2] a statement past statementTimeoutMs no longer runs on TiDB',
+    '[newsql-t85] a statement past statementTimeoutMs no longer runs on TiDB',
     async () => {
       config.load({ sources: [envSource()] });
       const { host, port, database, user, password } = config.get(NewsqlTidbConfig);
@@ -265,13 +268,13 @@ describe('[3.7] a timed-out statement is stopped on the server', () => {
   );
 });
 
-describe('[3.8] settings out of range', () => {
+describe('settings out of range', () => {
   afterEach(() => {
     sqls.$testReset();
     config.$testReset();
   });
 
-  test('[3.8.1] a time outside 0..2147483647 ms, a fraction or a negative count is refused in the options and at the config load', () => {
+  test('[newsql-t86] a time outside 0..2147483647 ms, a fraction or a negative count is refused in the options and at the config load', () => {
     for (const options of [
       { statementTimeoutMs: -1 },
       { statementTimeoutMs: 2_147_483_648 },
@@ -309,7 +312,7 @@ describe('[3.8] settings out of range', () => {
   });
 });
 
-describe.skipIf(!isSet)('[3.9] migrations', () => {
+describe.skipIf(!isSet)('migrations', () => {
   beforeAll(() => {
     config.load({ sources: [envSource()] });
   });
@@ -318,7 +321,7 @@ describe.skipIf(!isSet)('[3.9] migrations', () => {
     sqls.$testReset();
   });
 
-  test('[3.9.1] TiDB: GET_LOCK, the steps beside it: files and steps in code run once, though two runs start at once', async () => {
+  test('[newsql-t87] TiDB: GET_LOCK, the steps beside it: files and steps in code run once, though two runs start at once', async () => {
     const db = NewsqlTidb.create(`migrate-${String(Date.now())}`)
       .configure(config.get(NewsqlTidbConfig))
       .attach();

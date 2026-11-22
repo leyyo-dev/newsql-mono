@@ -22,10 +22,10 @@ class FakeNewsql {
 
 const KEY = { id: 'k1', secret: 'newsql-hook-key' };
 
-describe('[3.1] hooks', () => {
+describe('hooks', () => {
   // The drivers report through `sqls.hook(...)` of `@leyyo/sql`; this checks what their configs
   // give the event: the password of a config extending NewsqlServerConfig is a secret.
-  test('[3.1.1] the password of a driver config arrives as a digest, never in clear', async () => {
+  test('[newsql-t18] the password of a driver config arrives as a digest, never in clear', async () => {
     const hooks = new HookSet<SourceHook>('sql', '@leyyo/sql');
     const got: SourceOpened[] = [];
     hooks.add({ opened: (e) => void got.push(e) }, { digestKey: KEY });

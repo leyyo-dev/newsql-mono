@@ -75,7 +75,7 @@ async function prepare(): Promise<void> {
   }
 }
 
-describe.skipIf(emulator === undefined)('[2] Spanner emulator', () => {
+describe.skipIf(emulator === undefined)('Spanner emulator', () => {
   beforeAll(prepare, 60_000);
 
   sqlSuite(2, {
@@ -90,25 +90,25 @@ describe.skipIf(emulator === undefined)('[2] Spanner emulator', () => {
       insert: (t) => `INSERT INTO ${t} (id, name) VALUES (@id, @name)`,
       selectAll: (t) => `SELECT id, name FROM ${t} ORDER BY id`,
       rename: (t) => `UPDATE ${t} SET name = @name WHERE id = @id`,
-      // [2.2.4] passes a null name: the driver sends it as a STRING NULL.
+      // sql-t31 passes a null name: the driver sends it as a STRING NULL.
       params: (id, name) => ({ id, name }),
       readOnly: 'refuses-writes',
     },
   });
 });
 
-describe('[3.1] setup', () => {
+describe('setup', () => {
   afterEach(() => {
     sqls.$testReset();
   });
 
-  test('[3.1.1] is a connection of @leyyo/sql', () => {
+  test('[newsql-t39] is a connection of @leyyo/sql', () => {
     const db = NewsqlSpanner.create('sp').configure({ instance: 'i', database: 'd' }).attach();
     assert.equal(db.tech, 'spanner');
     assert.equal(sqls.get(NewsqlSpanner, 'sp'), db);
   });
 
-  test('[3.1.2] refuses positional parameters', async () => {
+  test('[newsql-t40] refuses positional parameters', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const run = (
       db as unknown as {
@@ -119,7 +119,7 @@ describe('[3.1] setup', () => {
   });
 });
 
-describe('[3.2] error mapping', () => {
+describe('error mapping', () => {
   afterEach(() => {
     sqls.$testReset();
   });
@@ -128,7 +128,7 @@ describe('[3.2] error mapping', () => {
   const grpcError = (code: number, message = 'spanner failed'): Error =>
     Object.assign(new Error(message), { code });
 
-  test('[3.2.1] maps gRPC status codes', () => {
+  test('[newsql-t41] maps gRPC status codes', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const cases: [number, abstract new (...args: never[]) => object][] = [
       [6, SqlDuplicateError],
@@ -145,7 +145,7 @@ describe('[3.2] error mapping', () => {
     }
   });
 
-  test('[3.2.2] a failed precondition is a constraint only when the message names one', () => {
+  test('[newsql-t42] a failed precondition is a constraint only when the message names one', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const fk = db.mapError(grpcError(9, 'Foreign key constraint `fk_order` is violated'));
     assert.ok(fk instanceof SqlIntegrityError);
@@ -161,7 +161,7 @@ describe('[3.2] error mapping', () => {
     testMatch.like(unique.params, { constraint: 'uq_name' });
   });
 
-  test('[3.2.3] missing credentials are SqlAuthenticationError', () => {
+  test('[newsql-t43] missing credentials are SqlAuthenticationError', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     assert.ok(
       db.mapError(new Error('Could not load the default credentials.')) instanceof
@@ -169,7 +169,7 @@ describe('[3.2] error mapping', () => {
     );
   });
 
-  test('[3.2.4] a taken key is SqlDuplicateError, a failed null, foreign key or check rule SqlIntegrityError, both with the constraint', () => {
+  test('[newsql-t44] a taken key is SqlDuplicateError, a failed null, foreign key or check rule SqlIntegrityError, both with the constraint', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const unique = db.mapError(
       grpcError(6, 'Unique index violation on index uq_name at index key'),
@@ -188,7 +188,7 @@ describe('[3.2] error mapping', () => {
     );
   });
 
-  test('[3.2.5] a slow, cancelled or busy statement leaves the connection up: timeout and quota, never unavailable', () => {
+  test('[newsql-t45] a slow, cancelled or busy statement leaves the connection up: timeout and quota, never unavailable', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const cases: [number, abstract new (...args: never[]) => object][] = [
       [4, SqlTimeoutError], // DEADLINE_EXCEEDED
@@ -231,12 +231,12 @@ interface Internals {
   _cancelTimeoutOf(options: object): number;
 }
 
-describe('[3.3] transactions', () => {
+describe('transactions', () => {
   afterEach(() => {
     sqls.$testReset();
   });
 
-  test('[3.3.1] a conflict runs the work once by default; retries runs it again', async () => {
+  test('[newsql-t46] a conflict runs the work once by default; retries runs it again', async () => {
     const db = offline(NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach());
     let runs = 0;
     const work = (): Promise<never> => {
@@ -250,7 +250,7 @@ describe('[3.3] transactions', () => {
     assert.equal(runs, 2);
   });
 
-  test('[3.3.2] an ABORTED the work throws itself is no conflict and never runs it again', async () => {
+  test('[newsql-t47] an ABORTED the work throws itself is no conflict and never runs it again', async () => {
     const db = offline(NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach());
     let runs = 0;
     const failed = await testTool.rejectionOf(
@@ -267,7 +267,7 @@ describe('[3.3] transactions', () => {
     assert.ok(!(failed instanceof SqlDeadlockError));
   });
 
-  test('[3.3.3] a transaction whose begin fails is ended, so its session goes back', async () => {
+  test('[newsql-t48] a transaction whose begin fails is ended, so its session goes back', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const tx = {
       begin: vi.fn(() => Promise.reject(new Error('begin failed'))),
@@ -279,7 +279,7 @@ describe('[3.3] transactions', () => {
     assert.equal(tx.end.mock.calls.length, 1);
   });
 
-  test('[3.3.4] the statement timeout bounds the retries of a DML; the schema timeout the wait for a schema change', async () => {
+  test('[newsql-t49] the statement timeout bounds the retries of a DML; the schema timeout the wait for a schema change', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     internals._timeoutMs = 50;
@@ -300,7 +300,7 @@ describe('[3.3] transactions', () => {
     );
   });
 
-  test('[3.3.5] the begin and the commit of a transaction get the statement timeout', async () => {
+  test('[newsql-t50] the begin and the commit of a transaction get the statement timeout', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     internals._timeoutMs = 50;
@@ -315,7 +315,7 @@ describe('[3.3] transactions', () => {
     testMatch.same(tx.commit.mock.calls, [[{ gaxOptions: { timeout: 50 } }]]);
   });
 
-  test('[3.3.6] statements wait 5 minutes and sessions 10 seconds by default; 0 turns them off', () => {
+  test('[newsql-t51] statements wait 5 minutes and sessions 10 seconds by default; 0 turns them off', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     const options = { instance: 'i', database: 'd' };
@@ -328,7 +328,7 @@ describe('[3.3] transactions', () => {
     );
   });
 
-  test('[3.3.7] a schema change waits for the schema timeout, 30 minutes by default, never the statement timeout; 0 turns it off', async () => {
+  test('[newsql-t52] a schema change waits for the schema timeout, 30 minutes by default, never the statement timeout; 0 turns it off', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     const options = { instance: 'i', database: 'd' };
@@ -360,7 +360,7 @@ describe('[3.3] transactions', () => {
     assert.ok(Date.now() - started >= 150);
   });
 
-  test('[3.3.8] a schema change past the schema timeout is cancelled on the server, without the caller waiting for the cancel', async () => {
+  test('[newsql-t53] a schema change past the schema timeout is cancelled on the server, without the caller waiting for the cancel', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     internals._schemaTimeoutMs = 20;
@@ -379,7 +379,7 @@ describe('[3.3] transactions', () => {
     assert.equal(cancel.mock.calls.length, 1);
   });
 
-  test('[3.3.9] a cancel that fails or runs past cancelTimeoutMs is logged as a warning and never reaches the caller; an operation gone or done is no failure', async () => {
+  test('[newsql-t54] a cancel that fails or runs past cancelTimeoutMs is logged as a warning and never reaches the caller; an operation gone or done is no failure', async () => {
     const db = NewsqlSpanner.create('cancels').configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     internals._schemaTimeoutMs = 10;
@@ -436,7 +436,7 @@ describe('[3.3] transactions', () => {
     }
   });
 
-  test('[3.3.10] cancelling waits 5 seconds by default; 0 turns the limit off', () => {
+  test('[newsql-t55] cancelling waits 5 seconds by default; 0 turns the limit off', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     const options = { instance: 'i', database: 'd' };
@@ -445,7 +445,7 @@ describe('[3.3] transactions', () => {
     assert.equal(internals._cancelTimeoutMs, 5_000);
   });
 
-  test('[3.3.11] a batch sends the statement timeout to the server as its deadline', async () => {
+  test('[newsql-t56] a batch sends the statement timeout to the server as its deadline', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     internals._timeoutMs = 50;
@@ -463,7 +463,7 @@ describe('[3.3] transactions', () => {
     testMatch.like(tx.batchUpdate.mock.calls[0]?.[1], { gaxOptions: { timeout: 50 } });
   });
 
-  test('[3.3.12] a stream of a transaction or a snapshot starts when it is read, so its early error reaches the reader and never ends the process', async () => {
+  test('[newsql-t57] a stream of a transaction or a snapshot starts when it is read, so its early error reaches the reader and never ends the process', async () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     const unavailable = Object.assign(new Error('14 UNAVAILABLE: connection reset'), { code: 14 });
@@ -505,8 +505,8 @@ describe('[3.3] transactions', () => {
   });
 });
 
-describe('[3.4] sealed fields', () => {
-  test('[3.4.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+describe('sealed fields', () => {
+  test('[newsql-t58] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
     const sealed = registry
       .decoratorsOf(NewsqlSpannerConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
@@ -521,12 +521,12 @@ describe('[3.4] sealed fields', () => {
   });
 });
 
-describe('[3.5] only the application attaches', () => {
+describe('only the application attaches', () => {
   afterEach(() => {
     sqls.$testReset();
   });
 
-  test('[3.5.1] a connection created or attached by the code of another package is refused; the application may', () => {
+  test('[newsql-t59] a connection created or attached by the code of another package is refused; the application may', () => {
     packageGuard.register(
       '@test/newsql-attacher',
       new URL('./fixtures/attacher.ts', import.meta.url).href,
@@ -552,7 +552,7 @@ describe('[3.5] only the application attaches', () => {
   });
 });
 
-describe('[3.6] parameter types', () => {
+describe('parameter types', () => {
   afterEach(() => {
     sqls.$testReset();
   });
@@ -566,13 +566,13 @@ describe('[3.6] parameter types', () => {
     return internals._statementOf('SELECT 1', params);
   };
 
-  test('[3.6.1] a null or undefined value is a STRING NULL; the library infers the other types', () => {
+  test('[newsql-t60] a null or undefined value is a STRING NULL; the library infers the other types', () => {
     const statement = statementOf({ id: 7, name: 'Ada', age: null, note: undefined });
     testMatch.same(statement['params'], { id: 7, name: 'Ada', age: null, note: null });
     testMatch.same(statement['types'], { age: 'string', note: 'string' });
   });
 
-  test('[3.6.2] a NewsqlSpannerParam sends its value with its type', () => {
+  test('[newsql-t61] a NewsqlSpannerParam sends its value with its type', () => {
     const statement = statementOf({
       age: new NewsqlSpannerParam(null, 'int64'),
       day: new NewsqlSpannerParam('2026-11-14', 'date'),
@@ -586,7 +586,7 @@ describe('[3.6] parameter types', () => {
     });
   });
 
-  test('[3.6.3] an empty array or one of nulls is an ARRAY<STRING>', () => {
+  test('[newsql-t62] an empty array or one of nulls is an ARRAY<STRING>', () => {
     const statement = statementOf({ none: [], nulls: [null, undefined], ids: [1, null] });
     testMatch.same(statement['params'], { none: [], nulls: [null, null], ids: [1, null] });
     testMatch.same(statement['types'], {
@@ -595,13 +595,13 @@ describe('[3.6] parameter types', () => {
     });
   });
 
-  test('[3.6.4] a statement without parameters has no types', () => {
+  test('[newsql-t63] a statement without parameters has no types', () => {
     const statement = statementOf();
     assert.ok(!('params' in statement));
     assert.ok(!('types' in statement));
   });
 
-  test('[3.6.5] an unknown type name, or an array of arrays, is a DeveloperError', () => {
+  test('[newsql-t64] an unknown type name, or an array of arrays, is a DeveloperError', () => {
     const typeOf = (type: unknown): NewsqlSpannerType => type as NewsqlSpannerType;
     for (const type of [
       'integer',
@@ -623,7 +623,7 @@ describe('[3.6] parameter types', () => {
   });
 });
 
-describe.skipIf(emulator === undefined)('[3.7] null parameters on the emulator', () => {
+describe.skipIf(emulator === undefined)('null parameters on the emulator', () => {
   const TABLE = `leyyo_null_params_${String(process.pid)}_${String(Date.now())}`;
   let db: NewsqlSpanner;
 
@@ -650,7 +650,7 @@ describe.skipIf(emulator === undefined)('[3.7] null parameters on the emulator',
   const rowOf = async (id: number): Promise<Record<string, unknown> | undefined> =>
     (await db.execute(`SELECT * FROM ${TABLE} WHERE id = @id`, { id })).rows[0];
 
-  test('[3.7.1] a null goes into nullable STRING, TIMESTAMP and DATE columns as it is', async () => {
+  test('[newsql-t65] a null goes into nullable STRING, TIMESTAMP and DATE columns as it is', async () => {
     await db.execute(`INSERT INTO ${TABLE} (id, s, ts, d) VALUES (@id, @s, @ts, @d)`, {
       id: 1,
       s: null,
@@ -660,7 +660,7 @@ describe.skipIf(emulator === undefined)('[3.7] null parameters on the emulator',
     testMatch.like(await rowOf(1), { s: null, ts: null, d: null });
   });
 
-  test('[3.7.2] a null of another type is refused as a STRING; the given type lets it in', async () => {
+  test('[newsql-t66] a null of another type is refused as a STRING; the given type lets it in', async () => {
     await assert.rejects(
       db.execute(`INSERT INTO ${TABLE} (id, i) VALUES (@id, @i)`, { id: 2, i: null }),
       SqlQueryError,
@@ -676,7 +676,7 @@ describe.skipIf(emulator === undefined)('[3.7] null parameters on the emulator',
     testMatch.like(await rowOf(2), { i: null, b: null, f: null, j: null, a: null });
   });
 
-  test('[3.7.3] typed nulls set columns back to NULL in an update, a transaction and a batch', async () => {
+  test('[newsql-t67] typed nulls set columns back to NULL in an update, a transaction and a batch', async () => {
     await db.execute(`INSERT INTO ${TABLE} (id, i, s) VALUES (@id, @i, @s)`, {
       id: 3,
       i: 30,
@@ -702,7 +702,7 @@ describe.skipIf(emulator === undefined)('[3.7] null parameters on the emulator',
     testMatch.like(await rowOf(5), { s: null });
   });
 
-  test('[3.7.4] a typed value and a STRING NULL in a condition', async () => {
+  test('[newsql-t68] a typed value and a STRING NULL in a condition', async () => {
     const { rows } = await db.execute(
       `SELECT id FROM ${TABLE} WHERE d = @d OR i IS NOT DISTINCT FROM @i ORDER BY id`,
       { d: new NewsqlSpannerParam('2026-11-14', 'date'), i: new NewsqlSpannerParam(null, 'int64') },
@@ -711,13 +711,13 @@ describe.skipIf(emulator === undefined)('[3.7] null parameters on the emulator',
   });
 });
 
-describe('[3.8] settings out of range', () => {
+describe('settings out of range', () => {
   afterEach(() => {
     sqls.$testReset();
     config.$testReset();
   });
 
-  test('[3.8.1] a time outside 0..2147483647 ms, a fraction or a negative count is refused in the options and at the config load', () => {
+  test('[newsql-t69] a time outside 0..2147483647 ms, a fraction or a negative count is refused in the options and at the config load', () => {
     for (const options of [
       { statementTimeoutMs: -1 },
       { schemaTimeoutMs: 2_147_483_648 },
@@ -757,14 +757,14 @@ describe('[3.8] settings out of range', () => {
   });
 });
 
-describe.skipIf(emulator === undefined)('[3.9] migrations', () => {
+describe.skipIf(emulator === undefined)('migrations', () => {
   beforeAll(prepare, 60_000);
 
   afterEach(() => {
     sqls.$testReset();
   });
 
-  test('[3.9.1] Spanner: a lease row, schema changes outside transactions; files and steps in code run once (one run on the emulator)', async () => {
+  test('[newsql-t70] Spanner: a lease row, schema changes outside transactions; files and steps in code run once (one run on the emulator)', async () => {
     const db = NewsqlSpanner.create(`migrate-${String(Date.now())}`)
       .configure({ projectId: PROJECT, instance: INSTANCE, database: DATABASE })
       .attach();
@@ -785,7 +785,7 @@ describe.skipIf(emulator === undefined)('[3.9] migrations', () => {
   }, 180_000);
 });
 
-describe('[3.10] credentials', () => {
+describe('credentials', () => {
   afterEach(() => {
     sqls.$testReset();
     config.$testReset();
@@ -815,7 +815,7 @@ describe('[3.10] credentials', () => {
     return authOf.mock.calls.length > 0;
   };
 
-  test('[3.10.1] the credential fields of @leyyo/cloud-gcp are read under NEWSQL_SPANNER_*', () => {
+  test('[newsql-t71] the credential fields of @leyyo/cloud-gcp are read under NEWSQL_SPANNER_*', () => {
     vi.stubEnv('NEWSQL_SPANNER_INSTANCE', 'i');
     vi.stubEnv('NEWSQL_SPANNER_DATABASE', 'd');
     vi.stubEnv('NEWSQL_SPANNER_CREDENTIALS_JSON', '{"type":"service_account"}');
@@ -828,7 +828,7 @@ describe('[3.10] credentials', () => {
     });
   });
 
-  test('[3.10.2] asks @leyyo/cloud-gcp only with a source, never with a login of .native(...) or on the emulator', async () => {
+  test('[newsql-t72] asks @leyyo/cloud-gcp only with a source, never with a login of .native(...) or on the emulator', async () => {
     vi.stubEnv('SPANNER_EMULATOR_HOST', undefined);
     const source = { impersonateServiceAccount: 'sql@velo.iam.gserviceaccount.com' };
     assert.equal(await askedOf({}), false);
@@ -839,7 +839,7 @@ describe('[3.10] credentials', () => {
     assert.equal(await askedOf(source), false);
   });
 
-  test('[3.10.3] credentials that are not a JSON object fail at connect', async () => {
+  test('[newsql-t73] credentials that are not a JSON object fail at connect', async () => {
     vi.stubEnv('SPANNER_EMULATOR_HOST', undefined);
     const db = NewsqlSpanner.create('bad-json')
       .configure({ instance: 'i', database: 'd', credentialsJson: 'not json' })

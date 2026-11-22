@@ -12,8 +12,8 @@ afterEach(() => {
   config.$testReset();
 });
 
-describe('[2.1] server config', () => {
-  test('[2.1.1] reads the fields under the prefix of the class that extends it', () => {
+describe('server config', () => {
+  test('[newsql-t20] reads the fields under the prefix of the class that extends it', () => {
     config.load({
       sources: [
         testTool.source({
@@ -34,14 +34,14 @@ describe('[2.1] server config', () => {
     });
   });
 
-  test("[2.1.2] has no aliases: the protocol library's variables name another server", () => {
+  test("[newsql-t21] has no aliases: the protocol library's variables name another server", () => {
     config.load({
       sources: [testTool.source({ PGHOST: 'other.local', PGDATABASE: 'x', PGUSER: 'x' })],
     });
     assert.throws(() => config.get(TestConfig), ConfigLoadError);
   });
 
-  test('[2.1.3] reads the timeouts, the stream idle timeout too; missing ones stay to the driver defaults', () => {
+  test('[newsql-t22] reads the timeouts, the stream idle timeout too; missing ones stay to the driver defaults', () => {
     config.load({
       sources: [
         testTool.source({
@@ -61,8 +61,8 @@ describe('[2.1] server config', () => {
   });
 });
 
-describe('[2.2] sealed fields', () => {
-  test('[2.2.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+describe('sealed fields', () => {
+  test('[newsql-t23] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
     const sealed = registry
       .decoratorsOf(NewsqlServerConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)

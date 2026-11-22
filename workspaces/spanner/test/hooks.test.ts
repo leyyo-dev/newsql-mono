@@ -43,8 +43,8 @@ afterEach(() => {
   sqls.$testReset();
 });
 
-describe('[4.1] hooks', () => {
-  test('[4.1.1] the connection reports through sqls.hook with its tech and its database', async () => {
+describe('hooks', () => {
+  test('[newsql-t38] the connection reports through sqls.hook with its tech and its database', async () => {
     const got: SourceOpened[] = [];
     sqls.hook({ opened: (e) => void got.push(e), closed: () => undefined });
     const db = OfflineSpanner.create()

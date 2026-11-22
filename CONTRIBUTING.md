@@ -57,7 +57,8 @@ standard TC39 decorators, `@leyyo/core` imported first.
 
 ## Tests
 
-- Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids.
+- Vitest; tests live in each package's `test/` folder as `*.test.ts`, named by their id
+  (`[newsql-t12] ...`, numbers from `commands/next-id.cjs` of leyyo/common-mono).
 - `describe`/`test` are imported from `vitest` (never `it`); assertions use `node:assert`
   (`import { strict as assert } from 'node:assert'`), and `testMatch` of `@leyyo/core/testing`
   where it has no form (`same`, `like`, `error`, `anyOf`, `text`, `someOf`). Never Vitest's
@@ -68,7 +69,7 @@ standard TC39 decorators, `@leyyo/core` imported first.
   rejection readers, `settle` and the server keys (`envOf`). The attach tests of the drivers keep
   their own `test/fixtures/attacher.ts`: they also check a setup created from another package.
 - The migrations of `@leyyo/sql-migrate` run on every driver's server through one check,
-  `migrateCheck` of `workspaces/base/test/migrate-check.ts` (`[3.9]` of each driver's test), given
+  `migrateCheck` of `workspaces/base/test/migrate-check.ts` (a section of each driver's test), given
   the driver's statements; `@leyyo/sql-migrate` and `@leyyo/migrate` are dev dependencies of
   `workspaces/base` for it.
 - Every driver runs the shared suite of `@leyyo/sql/testing` (`sqlSuite`) through its own config

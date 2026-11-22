@@ -11,8 +11,8 @@ interface Options {
 const host: Options = { host: 'db' };
 const withPort: Options = { host: 'db', port: 1 };
 
-describe('[5.1] default ports', () => {
-  test('[5.1.1] the default port only when neither the options nor .native(...) give one', () => {
+describe('default ports', () => {
+  test('[newsql-t19] the default port only when neither the options nor .native(...) give one', () => {
     testMatch.same(newsqlPorts.withDefault(host, undefined, 26257), {
       host: 'db',
       port: 26257,

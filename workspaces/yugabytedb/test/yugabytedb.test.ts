@@ -38,7 +38,7 @@ interface Opener {
 
 const SQL: SqlServerOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
 
-describe.skipIf(!isSet)('[2] YugabyteDB server', () => {
+describe.skipIf(!isSet)('YugabyteDB server', () => {
   beforeAll(() => {
     config.load({ sources: [envSource()] });
   });
@@ -59,12 +59,12 @@ describe.skipIf(!isSet)('[2] YugabyteDB server', () => {
   });
 });
 
-describe('[3.1] setup', () => {
+describe('setup', () => {
   afterEach(() => {
     sqls.$testReset();
   });
 
-  test('[3.1.1] is a PostgreSQL connection of its own tech, in the pool of @leyyo/sql', () => {
+  test('[newsql-t88] is a PostgreSQL connection of its own tech, in the pool of @leyyo/sql', () => {
     const db = NewsqlYugabytedb.create('yb').configure(SQL).attach();
     assert.ok(db instanceof NewsqlYugabytedb);
     assert.equal(db.tech, 'yugabytedb');
@@ -72,7 +72,7 @@ describe('[3.1] setup', () => {
     assert.equal(sqls.get(SqlPostgres, 'yb'), db);
   });
 
-  test('[3.1.2] connects to port 5433 when none is given', async () => {
+  test('[newsql-t89] connects to port 5433 when none is given', async () => {
     const open = vi
       .spyOn(SqlPostgres.prototype as unknown as Opener, 'open')
       .mockRejectedValue(new Error('stop'));
@@ -85,7 +85,7 @@ describe('[3.1] setup', () => {
     }
   });
 
-  test('[3.1.3] a port of .native(...) is kept', async () => {
+  test('[newsql-t90] a port of .native(...) is kept', async () => {
     const open = vi
       .spyOn(SqlPostgres.prototype as unknown as Opener, 'open')
       .mockRejectedValue(new Error('stop'));
@@ -99,7 +99,7 @@ describe('[3.1] setup', () => {
   });
 });
 
-describe('[3.2] error mapping', () => {
+describe('error mapping', () => {
   afterEach(() => {
     sqls.$testReset();
   });
@@ -108,7 +108,7 @@ describe('[3.2] error mapping', () => {
   const pgError = (message: string, code: string): Error =>
     Object.assign(new Error(message), { code });
 
-  test('[3.2.1] internal errors of DocDB to retry are SqlDeadlockError', () => {
+  test('[newsql-t91] internal errors of DocDB to retry are SqlDeadlockError', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
     for (const message of [
       'Restart read required at: { read: ... }',
@@ -120,7 +120,7 @@ describe('[3.2] error mapping', () => {
     }
   });
 
-  test('[3.2.2] internal errors of an unreachable tablet are SqlUnavailableError', () => {
+  test('[newsql-t92] internal errors of an unreachable tablet are SqlUnavailableError', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
     assert.ok(
       db.mapError(pgError('Leader not ready to serve requests', 'XX000')) instanceof
@@ -129,12 +129,12 @@ describe('[3.2] error mapping', () => {
     assert.ok(db.mapError(pgError('something else', 'XX000')) instanceof SqlDatabaseError);
   });
 
-  test('[3.2.3] keeps the codes of PostgreSQL', () => {
+  test('[newsql-t93] keeps the codes of PostgreSQL', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
     assert.ok(db.mapError(pgError('serialize', '40001')) instanceof SqlDeadlockError);
     assert.ok(db.mapError(pgError('duplicate', '23505')) instanceof SqlDuplicateError);
   });
-  test('[3.2.4] an outcome that is not known (expired, ambiguous) is never SqlDeadlockError', () => {
+  test('[newsql-t94] an outcome that is not known (expired, ambiguous) is never SqlDeadlockError', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
     for (const message of [
       'Transaction 1234 expired or aborted by a conflict',
@@ -146,7 +146,7 @@ describe('[3.2] error mapping', () => {
     }
   });
 
-  test('[3.2.5] a DocDB call that timed out is SqlTimeoutError, which leaves the connection up', () => {
+  test('[newsql-t95] a DocDB call that timed out is SqlTimeoutError, which leaves the connection up', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
     for (const message of [
       'Timed out: Read RPC timed out after 60.000s',
@@ -163,7 +163,7 @@ describe('[3.2] error mapping', () => {
     );
   });
 
-  test('[3.2.6] a limit of the server (SQLSTATE class 53) is SqlQuotaError (429), which leaves the connection up', () => {
+  test('[newsql-t96] a limit of the server (SQLSTATE class 53) is SqlQuotaError (429), which leaves the connection up', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
     // too_many_connections (ysql_max_connections), out_of_memory, disk_full
     for (const code of ['53300', '53200', '53100']) {
@@ -174,14 +174,14 @@ describe('[3.2] error mapping', () => {
   });
 });
 
-describe('[3.3] knex', () => {
+describe('knex', () => {
   afterEach(async () => {
     await new SqlKnexHost().close();
     knexes.$testReset();
     sqls.$testReset();
   });
 
-  test('[3.3.1] importing /knex registers the type of the knexes', async () => {
+  test('[newsql-t97] importing /knex registers the type of the knexes', async () => {
     const entry = sqlKnexTypes.find('yugabytedb');
     assert.equal(entry?.packageName, '@leyyo/newsql-yugabytedb');
     assert.equal(await entry.load(), NewsqlYugabytedb);
@@ -189,14 +189,17 @@ describe('[3.3] knex', () => {
     assert.equal(kx.type, 'yugabytedb');
   });
 
-  test.skipIf(!isSet)('[3.3.2] runs on a connection of its own, read from the config', async () => {
-    config.load({ sources: [envSource()] });
-    const kx = SqlKnex.create().configure('yugabytedb').attach();
-    await new SqlKnexHost().resolve();
-    assert.equal(kx.isOwned, true);
-    const rows: unknown = await kx.native.raw('SELECT 1 AS one');
-    assert.notEqual(rows, undefined);
-  });
+  test.skipIf(!isSet)(
+    '[newsql-t98] runs on a connection of its own, read from the config',
+    async () => {
+      config.load({ sources: [envSource()] });
+      const kx = SqlKnex.create().configure('yugabytedb').attach();
+      await new SqlKnexHost().resolve();
+      assert.equal(kx.isOwned, true);
+      const rows: unknown = await kx.native.raw('SELECT 1 AS one');
+      assert.notEqual(rows, undefined);
+    },
+  );
 });
 
 /**
@@ -213,12 +216,12 @@ const offline = <T extends object>(db: T): T =>
       }),
   });
 
-describe('[3.4] transaction retries', () => {
+describe('transaction retries', () => {
   afterEach(() => {
     sqls.$testReset();
   });
 
-  test('[3.4.1] a conflict runs the work once by default; retries runs it again', async () => {
+  test('[newsql-t99] a conflict runs the work once by default; retries runs it again', async () => {
     const db = offline(NewsqlYugabytedb.create().configure(SQL).attach());
     let runs = 0;
     const work = (): Promise<never> => {
@@ -233,8 +236,8 @@ describe('[3.4] transaction retries', () => {
   });
 });
 
-describe('[3.5] sealed fields', () => {
-  test('[3.5.1] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
+describe('sealed fields', () => {
+  test('[newsql-t100] the connection fields are sealed, so a change while running never touches them; tuning fields stay open', () => {
     const sealed = registry
       .decoratorsOf(NewsqlYugabytedbConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
@@ -243,12 +246,12 @@ describe('[3.5] sealed fields', () => {
   });
 });
 
-describe('[3.6] only the application attaches', () => {
+describe('only the application attaches', () => {
   afterEach(() => {
     sqls.$testReset();
   });
 
-  test('[3.6.1] a connection created or attached by the code of another package is refused; the application may', () => {
+  test('[newsql-t101] a connection created or attached by the code of another package is refused; the application may', () => {
     packageGuard.register(
       '@test/newsql-attacher',
       new URL('./fixtures/attacher.ts', import.meta.url).href,
@@ -283,13 +286,13 @@ interface PoolConfigOf {
   _configOf(options: SqlServerOptions): { readonly statement_timeout?: number };
 }
 
-describe('[3.7] a timed-out statement is stopped on the server', () => {
+describe('a timed-out statement is stopped on the server', () => {
   afterEach(() => {
     config.$testReset();
     sqls.$testReset();
   });
 
-  test('[3.7.1] the statement timeout goes to the server as statement_timeout, which cancels the statement itself', () => {
+  test('[newsql-t102] the statement timeout goes to the server as statement_timeout, which cancels the statement itself', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach() as unknown as PoolConfigOf;
     assert.equal(db._configOf(SQL).statement_timeout, 300_000);
     assert.equal(db._configOf({ ...SQL, statementTimeoutMs: 1_234 }).statement_timeout, 1_234);
@@ -297,7 +300,7 @@ describe('[3.7] a timed-out statement is stopped on the server', () => {
   });
 
   test.skipIf(!isSet)(
-    '[3.7.2] a statement past statementTimeoutMs is cancelled by YugabyteDB itself',
+    '[newsql-t103] a statement past statementTimeoutMs is cancelled by YugabyteDB itself',
     async () => {
       config.load({ sources: [envSource()] });
       const { host, port, database, user, password } = config.get(NewsqlYugabytedbConfig);
@@ -319,13 +322,13 @@ describe('[3.7] a timed-out statement is stopped on the server', () => {
   );
 });
 
-describe('[3.8] settings out of range', () => {
+describe('settings out of range', () => {
   afterEach(() => {
     sqls.$testReset();
     config.$testReset();
   });
 
-  test('[3.8.1] a time outside 0..2147483647 ms, a fraction or a negative count is refused in the options and at the config load', () => {
+  test('[newsql-t104] a time outside 0..2147483647 ms, a fraction or a negative count is refused in the options and at the config load', () => {
     for (const options of [
       { statementTimeoutMs: -1 },
       { statementTimeoutMs: 2_147_483_648 },
@@ -367,7 +370,7 @@ describe('[3.8] settings out of range', () => {
   });
 });
 
-describe.skipIf(!isSet)('[3.9] migrations', () => {
+describe.skipIf(!isSet)('migrations', () => {
   beforeAll(() => {
     config.load({ sources: [envSource()] });
   });
@@ -376,7 +379,7 @@ describe.skipIf(!isSet)('[3.9] migrations', () => {
     sqls.$testReset();
   });
 
-  test('[3.9.1] YugabyteDB: an advisory lock, the steps beside it: files and steps in code run once, though two runs start at once', async () => {
+  test('[newsql-t105] YugabyteDB: an advisory lock, the steps beside it: files and steps in code run once, though two runs start at once', async () => {
     const db = NewsqlYugabytedb.create(`migrate-${String(Date.now())}`)
       .configure(config.get(NewsqlYugabytedbConfig))
       .attach();

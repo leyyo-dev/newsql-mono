@@ -41,6 +41,8 @@ class LedgerService {
   parent.
 - `sqls.get(SqlPostgres, name)` finds a CockroachDB or YugabyteDB connection too.
 
+**newsql-u8**
+
 ## Conflicts that ask for a retry, and outcomes that must not be retried (2026-11-07)
 
 **Situation.** Distributed databases abort transactions that conflict and ask the client to retry
@@ -73,6 +75,8 @@ statements; the default is no retry. CockroachDB's `40003` (statement completion
 plain `SqlUnavailableError`; marking it ambiguous, so that a caller retrying a 503 does not write
 twice, is planned (todo [7]).
 
+**newsql-u9**
+
 ## A busy cluster is not a down cluster (2026-11-15)
 
 **Situation.** A connection marked down fails every statement until a probe opens it again. If a
@@ -91,6 +95,8 @@ busy TiKV, SQLSTATE class `53`). Neither takes the connection down.
 - Load spikes slow callers down without cutting them off.
 - A caller that catches `SqlQuotaError` handles throttling on every SQL database the same way.
 
+**newsql-u10**
+
 ## Timeouts that stop the work on the server, schema changes included (2026-11-16)
 
 **Situation.** A client gives up on a slow statement, but the cluster keeps running it. On Spanner a
@@ -106,6 +112,8 @@ a schema change past `schemaTimeoutMs` (30 min by default), apart from `statemen
 
 - A caller's timeout frees the cluster too.
 - Schema changes get a ceiling that fits them, never cut short by the statement limit.
+
+**newsql-u11**
 
 ## Migrations of a distributed SQL database, one pod at a time (2026-11-20)
 
@@ -138,14 +146,20 @@ migrations.define({ connection: 'ledger', version: 3, name: 'fill-balances', up:
 SQL area's files for databases that already sit in the SQL pool; a dialect per database is what
 actually differs.
 
+**newsql-u12**
+
 ## Spanner's other dialect and features (planned, todo [4])
 
 Spanner's PostgreSQL dialect (`$1` parameters), the emulator without the environment variable,
 partitioned DML, mutations and stale reads are planned; until then they go through `native`, the
 `@google-cloud/spanner` client.
 
+**newsql-u13**
+
 ## At parity with NestJS
 
 - CockroachDB through TypeORM's `cockroachdb` driver or Prisma's `cockroachdb` provider covers the
   same connection and queries.
 - Setup, named connections and injection follow leyyo/sql-mono, at parity with `TypeOrmModule`.
+
+**newsql-u14**
