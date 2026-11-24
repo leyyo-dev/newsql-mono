@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/newsql-tidb",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "description": "The TiDB driver of the Leyyo SQL base, on the mysql2 of @leyyo/sql-mysql",
   "keywords": [
     "leyyo",
@@ -12,13 +12,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/newsql-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/newsql-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/newsql-mono/issues"
+    "url": "https://github.com/leyyo-dev/newsql-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/newsql-mono.git",
+    "url": "git+https://github.com/leyyo-dev/newsql-mono.git",
     "directory": "workspaces/tidb"
   },
   "license": "ISC",

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/newsql-spanner",
-  "version": "2.0.10",
+  "version": "2.0.11",
   "description": "The Google Cloud Spanner driver of the Leyyo SQL base, on @google-cloud/spanner",
   "keywords": [
     "leyyo",
@@ -13,13 +13,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/newsql-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/newsql-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/newsql-mono/issues"
+    "url": "https://github.com/leyyo-dev/newsql-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/newsql-mono.git",
+    "url": "git+https://github.com/leyyo-dev/newsql-mono.git",
     "directory": "workspaces/spanner"
   },
   "license": "ISC",
