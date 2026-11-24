@@ -802,6 +802,12 @@ describe('credentials', () => {
     vi.spyOn(spanner.Database.prototype, 'run').mockResolvedValue([[]] as never);
     vi.spyOn(spanner.Database.prototype, 'close').mockResolvedValue(undefined as never);
     vi.spyOn(spanner.Spanner.prototype, 'close').mockReturnValue(undefined);
+    // A new database opens a multiplexed session in the background; without a server its gRPC
+    // stub would ask Google for default credentials and reject outside the test. It never starts.
+    vi.spyOn(
+      spanner.Spanner.prototype as unknown as { prepareGapicRequest_: () => void },
+      'prepareGapicRequest_',
+    ).mockReturnValue(undefined);
     const authOf = vi.spyOn(gcpCredentials, 'authOf').mockResolvedValue({
       getClient: () => Promise.resolve({ getRequestHeaders: () => Promise.resolve(new Headers()) }),
     } as unknown as Awaited<ReturnType<typeof gcpCredentials.authOf>>);
