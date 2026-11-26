@@ -19,7 +19,7 @@ import {
   sqls,
   type SqlServerOptions,
 } from '@leyyo/sql';
-import { sqlSuite } from '@leyyo/sql/testing';
+import { sqlSuite } from '@leyyo/sql/testing/suite';
 import { SqlPostgres } from '@leyyo/sql-postgres';
 import { NewsqlYugabytedb, NewsqlYugabytedbConfig } from '@leyyo/newsql-yugabytedb';
 import '@leyyo/newsql-yugabytedb/knex';

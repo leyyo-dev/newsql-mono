@@ -24,7 +24,7 @@ import {
   sqls,
 } from '@leyyo/sql';
 import { NewsqlQuotaError } from '@leyyo/newsql';
-import { sqlSuite } from '@leyyo/sql/testing';
+import { sqlSuite } from '@leyyo/sql/testing/suite';
 import { gcpCredentials } from '@leyyo/cloud-gcp';
 import {
   NEWSQL_SPANNER_CONFIG,

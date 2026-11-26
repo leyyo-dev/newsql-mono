@@ -12,7 +12,7 @@ import {
   sqls,
   type SqlServerOptions,
 } from '@leyyo/sql';
-import { sqlSuite } from '@leyyo/sql/testing';
+import { sqlSuite } from '@leyyo/sql/testing/suite';
 import { SqlMysql } from '@leyyo/sql-mysql';
 import { NewsqlTidb, NewsqlTidbConfig } from '@leyyo/newsql-tidb';
 import '@leyyo/newsql-tidb/knex';
