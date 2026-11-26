@@ -1,5 +1,6 @@
 import { ErrorDef } from '@leyyo/core';
 import { SqlQuotaError } from '@leyyo/sql';
+import { FQN } from '../namespace.ts';
 
 /**
  * A quota or a limit of the database stopped the statement: too many requests, no session or
@@ -8,8 +9,7 @@ import { SqlQuotaError } from '@leyyo/sql';
  * on the PostgreSQL and MySQL protocols give for the limits those servers share (SQLSTATE class
  * `53`, MySQL `1040`), so a caller that catches `SqlQuotaError` gets every NewSQL quota too.
  */
-@ErrorDef({
+@ErrorDef(FQN, {
   message: 'NewSQL database {{database}} refused the statement: a limit was reached ({{op}})',
-  fqn: 'leyyo.newsql.NewsqlQuotaError',
 })
 export class NewsqlQuotaError extends SqlQuotaError {}
