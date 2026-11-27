@@ -15,8 +15,9 @@ The developer tools (version, commit, publish, banner) come from the global leyy
   dependency, and extends its class: `newsql-cockroachdb` and `newsql-yugabytedb` on
   `@leyyo/sql-postgres` (`PostgresDatabase`), `newsql-tidb` on `@leyyo/sql-mysql`
   (`MysqlDatabase`). They install no library of their own.
-- A driver with a library of its own installs it alone and re-exports it (`spanner` from
-  `@leyyo/newsql-spanner`).
+- A driver with a library of its own installs it alone, loads it when its connection opens
+  (`await import(...)`, types with `import type`) and re-exports it only from its `/sdk` entry
+  (`spanner` from `@leyyo/newsql-spanner/sdk`), so importing the driver loads no library (`dsr.3.8`).
 - No package reads environment variables; the application passes the options.
 - There is no `newsql-contracts` and no `newsql-types`.
 - Inside this repository packages resolve to their source through the `@leyyo/newsql-mono`

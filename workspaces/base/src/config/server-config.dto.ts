@@ -4,7 +4,7 @@ import { SqlPoolConfig, type SqlServerOptions } from '@leyyo/sql';
 /**
  * The fields of a NewSQL server's config, `<PREFIX>_HOST`, `_PORT`, `_DATABASE`, `_USER`,
  * `_PASSWORD`, `_POOL_*`, `_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`, `_STREAM_IDLE_TIMEOUT_MS`,
- * `_SSL`. A timeout left out takes its default of `SQL_TIMEOUT_DEFAULTS` (connect 10 s, statement 5
+ * `_SSL`, `_EAGER`. A timeout left out takes its default of `SQL_TIMEOUT_DEFAULTS` (connect 10 s, statement 5
  * min, stream idle 60 s); `0` turns it off. A driver's config
  * class extends it under its own `@Config`. It has no aliases: the variables of the protocol's
  * library (`PGHOST`, ...) name another server.
@@ -33,4 +33,9 @@ export class NewsqlServerConfig implements SqlServerOptions {
   @Field('leyyo.core.Integer | undefined') streamIdleTimeoutMs: number | undefined;
   /** Whether the connection is encrypted. */
   @Field('boolean | undefined') @Sealed() ssl: boolean | undefined;
+  /**
+   * `<PREFIX>_EAGER`: the connection opens at start; off when missing (it opens on its first
+   * statement, transaction, stream or batch). `SQL_EAGER` of `@leyyo/sql` wins over it.
+   */
+  @Field('boolean | undefined') eager: boolean | undefined;
 }

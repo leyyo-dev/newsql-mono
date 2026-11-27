@@ -31,9 +31,9 @@ import {
   NewsqlSpanner,
   NewsqlSpannerConfig,
   NewsqlSpannerParam,
-  spanner,
   type NewsqlSpannerType,
 } from '@leyyo/newsql-spanner';
+import { spanner } from '@leyyo/newsql-spanner/sdk';
 import { attachHere, createHere } from './fixtures/attacher.ts';
 import { migrateCheck } from '../../base/test/migrate-check.ts';
 

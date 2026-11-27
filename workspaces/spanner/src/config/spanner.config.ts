@@ -37,6 +37,13 @@ export interface NewsqlSpannerOptions extends GcpCredentialsOptions {
    * missing, `0` turns the limit off.
    */
   readonly cancelTimeoutMs?: number | undefined;
+  /**
+   * Whether the connection opens at start. Off by default: it opens on its first statement (or
+   * transaction, stream, batch), so the driver loads `@google-cloud/spanner` and connects only
+   * then, and a wrong credential shows there; its config is still read and checked at start.
+   * `SQL_EAGER` of `@leyyo/sql` wins over it.
+   */
+  readonly eager?: boolean | undefined;
 }
 
 /**
@@ -67,4 +74,9 @@ export class NewsqlSpannerConfig
   @Field('leyyo.core.Integer | undefined') acquireTimeoutMs: number | undefined;
   /** `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`; 5 seconds when missing, `0` turns it off. */
   @Field('leyyo.core.Integer | undefined') cancelTimeoutMs: number | undefined;
+  /**
+   * `NEWSQL_SPANNER_EAGER`: the connection opens at start; off when missing (it opens on its first
+   * statement). `SQL_EAGER` wins over it.
+   */
+  @Field('boolean | undefined') eager: boolean | undefined;
 }

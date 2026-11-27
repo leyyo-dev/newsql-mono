@@ -19,7 +19,7 @@ import {
   type SqlTransaction,
   type SqlTransactionOptions,
 } from '@leyyo/sql';
-import { Spanner, type Database, type SpannerOptions } from '@google-cloud/spanner';
+import type { Database, Spanner, SpannerOptions } from '@google-cloud/spanner';
 import { gcpCredentials } from '@leyyo/cloud-gcp';
 import { NewsqlSpannerConfig, type NewsqlSpannerOptions } from './config/spanner.config.ts';
 import { NewsqlSpannerParam, type NewsqlSpannerType } from './param.ts';
@@ -159,7 +159,9 @@ export class NewsqlSpanner
   }
 
   /**
-   * Makes the client and runs `SELECT 1`. The login is the one of `.native(...)` (`authClient`,
+   * Loads `@google-cloud/spanner`, makes the client and runs `SELECT 1`; called at start for an
+   * eager connection, else by its first statement, so an application whose connection never opens
+   * never loads the library. The login is the one of `.native(...)` (`authClient`,
    * `credentials`, `keyFilename`) when it gives one, else the credentials of `@leyyo/cloud-gcp`
    * when the options name a source, else Application Default Credentials; never one on the
    * emulator (`SPANNER_EMULATOR_HOST`).
@@ -187,6 +189,9 @@ export class NewsqlSpanner
               await gcpCredentials.authOf(options)
             ).getClient()) as unknown as NonNullable<SpannerOptions['authClient']>,
           };
+    // Loaded on the first open: the main entry of the driver loads no library (it is re-exported
+    // only from `@leyyo/newsql-spanner/sdk`).
+    const { Spanner } = await import('@google-cloud/spanner');
     const spanner = new Spanner({
       ...this._library,
       ...login,

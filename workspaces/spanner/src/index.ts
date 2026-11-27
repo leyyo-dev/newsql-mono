@@ -12,5 +12,3 @@ export {
 } from './newsql-spanner-type-name.ts';
 export { NewsqlSpannerParam, type NewsqlSpannerType } from './param.ts';
 export { NewsqlSpanner, NewsqlSpannerSetup } from './spanner.ts';
-// The only @google-cloud/spanner of the process; applications import it from here.
-export * as spanner from '@google-cloud/spanner';
