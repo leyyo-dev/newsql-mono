@@ -148,6 +148,40 @@ actually differs.
 
 **newsql-u12**
 
+## A NewSQL connection that opens on its first statement (2026-11-27)
+
+**Situation.** A service keeps its orders in CockroachDB and a product catalog in Spanner that
+only a few admin endpoints read. Its pods start often; opening both at every start means loading
+`@google-cloud/spanner`, making the client and running `SELECT 1` against the Spanner instance,
+though most pods never touch the catalog before they are replaced.
+
+**In NestJS.** `TypeOrmModule` initializes its `DataSource` when the module starts unless
+`manualInitialization` is set; the Spanner client is made wherever the code makes it, and the
+library is imported with its module either way.
+
+**What Leyyo offers.** A NewSQL connection opens on its first `execute`, `transaction`, `stream`
+or `batch`, like every SQL connection; its config is still read and checked at start. Spanner's
+driver loads `@google-cloud/spanner` only when the connection opens and keeps it out of its main
+entry (`@leyyo/newsql-spanner/sdk`). `.configure({ eager: true })`, `NEWSQL_SPANNER_EAGER` or
+`SQL_EAGER`, the key of the whole `sql` area, opens it at bootstrap again.
+
+```ts
+NewsqlCockroachdb.create().configure(NEWSQL_COCKROACHDB_CONFIG).attach(); // NEWSQL_COCKROACHDB_EAGER=true to open it at start
+NewsqlSpanner.create('catalog').configure(NEWSQL_SPANNER_CONFIG).attach(); // opened by its first statement
+```
+
+**What it brings.**
+
+- A pod that never reads the catalog never loads the Spanner library nor connects; the start is
+  shorter.
+- The health check is `UP` without a ping until the connection opens.
+- Concurrent first statements share one open.
+- The cost moves to the first statement: it pays the connect and the load, and a wrong credential
+  shows there, not at start. `SQL_EAGER=true` brings the start-time check back for every SQL
+  connection, NewSQL ones too, without a code change.
+
+**newsql-u112** newsql-t108, newsql-t109, newsql-t110, newsql-t111
+
 ## Spanner's other dialect and features (planned, todo [4])
 
 Spanner's PostgreSQL dialect (`$1` parameters), the emulator without the environment variable,

@@ -31,8 +31,9 @@
 
 NewSQL databases of the Leyyo platform for Node.js: drivers of the SQL base `@leyyo/sql` of
 leyyo/sql-mono. A NewSQL database is a SQL database, so its connections are SQL connections: set up
-like the others, in the same pool (`sqls`), injected with `@InjectSql`, opened at bootstrap and
-closed at shutdown by `SqlHost`, with the same `execute` and the same error classes. The base
+like the others, in the same pool (`sqls`), injected with `@InjectSql`, opened on their first
+statement (at bootstrap when eager) and closed at shutdown by `SqlHost`, with the same `execute`
+and the same error classes. The base
 package `@leyyo/newsql` holds what the drivers share (`NewsqlBase`, `NewsqlServerConfig`); there is
 no pool of its own. Each workspace versions on its own.
 

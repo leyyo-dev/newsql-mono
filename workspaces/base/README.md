@@ -34,11 +34,51 @@ connections of `@leyyo/sql` (`sqls`, `@InjectSql`).
   `defaultPort`. A driver that speaks another database's protocol extends that driver's class
   (`NewsqlCockroachdb extends SqlPostgres`), so the base is an interface.
 - `NewsqlServerConfig`: the fields of a server's config (`<PREFIX>_HOST`, `_PORT`, `_DATABASE`,
-  `_USER`, `_PASSWORD`, `_POOL_*`, the timeouts, `_SSL`), which each driver's config class extends
-  under its own `@Config`. It has no aliases: the variables of the protocol's library (`PGHOST`,
+  `_USER`, `_PASSWORD`, `_POOL_*`, the timeouts, `_SSL`, `_EAGER`), which each driver's config
+  class extends under its own `@Config`. It has no aliases: the variables of the protocol's library (`PGHOST`,
   ...) name another server.
 - `newsqlPorts.withDefault(options, library, port)`: the options with the database's default port
   when neither they nor `.native(...)` give one; the drivers on a host open with it.
+
+## When a connection opens
+
+A NewSQL connection is a SQL connection, so it opens as every connection of `@leyyo/sql` does: on
+its first `execute`, `transaction`, `stream` or `batch`, unless it is eager. Until then its driver
+has loaded no library and made no connection; concurrent first statements share one open.
+
+| Connection                                                                 | Opens                                                      |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| eager: `.configure({ eager: true })`, `NEWSQL_{DRIVER}_EAGER`, `SQL_EAGER` | at bootstrap                                               |
+| any other                                                                  | on its first `execute`, `transaction`, `stream` or `batch` |
+
+```ts
+// checked at start, opened by its first statement
+NewsqlCockroachdb.create().configure(NEWSQL_COCKROACHDB_CONFIG).attach();
+// opened at bootstrap
+NewsqlSpanner.create('catalog')
+  .configure({ ...options, eager: true })
+  .attach();
+```
+
+- `SqlHost` reads and checks the config of every connection at bootstrap, opened or not: a
+  missing or wrong key stops the start though nothing connects.
+- The first statement pays the connect and the load of the library (`pg`, `mysql2` through the
+  parent driver, `@google-cloud/spanner`), and a wrong password or credential, or a cluster that
+  cannot be reached, shows on it, not at start. A required connection fails that statement with
+  the mapped error and tries again on its next one.
+- The health check of a connection that has not opened yet is `UP` (idle), so readiness does not
+  wait for it.
+- There is no `NEWSQL_EAGER`: the connections are in the `sql` area, so `SQL_EAGER` (`SqlConfig`
+  of `@leyyo/sql`) is their area key. It wins over `NEWSQL_{DRIVER}_EAGER` and `eager` of every
+  connection: `true` opens every SQL connection at bootstrap, NewSQL ones too, `false` leaves every
+  one for its first statement.
+- A connection named other than `main` reads its own key, `NEWSQL_{DRIVER}_{NAME}_EAGER`
+  (`NEWSQL_COCKROACHDB_REPORTS_EAGER`), never the key of `main`.
+- `.native` of a connection that has not opened yet throws `leyyo.sql.not-open`: read it after a
+  statement of the connection, `await sqls.get(NewsqlSpanner, 'catalog').connect()` before it, or
+  make the connection eager.
+- The migrations and seeds of `@leyyo/sql-migrate` that run at start open only the connections
+  they have steps for (see "When a connection opens" of `@leyyo/sql`).
 
 ## Hooks
 

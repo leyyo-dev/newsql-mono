@@ -13,12 +13,15 @@ The developer tools (version, commit, publish, banner) come from the global leyy
   package, and dev dependencies for its own tests.
 - A driver on a protocol a driver of sql-mono already speaks builds on that driver, as a peer
   dependency, and extends its class: `newsql-cockroachdb` and `newsql-yugabytedb` on
-  `@leyyo/sql-postgres` (`PostgresDatabase`), `newsql-tidb` on `@leyyo/sql-mysql`
-  (`MysqlDatabase`). They install no library of their own.
+  `@leyyo/sql-postgres` (`SqlPostgres`), `newsql-tidb` on `@leyyo/sql-mysql`
+  (`SqlMysql`). They install no library of their own.
 - A driver with a library of its own installs it alone, loads it when its connection opens
   (`await import(...)`, types with `import type`) and re-exports it only from its `/sdk` entry
   (`spanner` from `@leyyo/newsql-spanner/sdk`), so importing the driver loads no library (`dsr.3.8`).
-- No package reads environment variables; the application passes the options.
+- Every driver has an on-demand config class (`Newsql{Driver}Config`, `NEWSQL_{DRIVER}_*`, with
+  `_EAGER`), read only when a connection is configured with it; the base package reads no
+  environment variable, and options given in code read none either. There is no `NEWSQL_EAGER`:
+  the connections are in the `sql` area, whose key is `SQL_EAGER` of `@leyyo/sql`.
 - There is no `newsql-contracts` and no `newsql-types`.
 - Inside this repository packages resolve to their source through the `@leyyo/newsql-mono`
   condition (tsconfig `customConditions`, Vitest `resolve.conditions`), in builds to `dist/`.

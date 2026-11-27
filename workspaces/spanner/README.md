@@ -36,9 +36,19 @@
 
 # @leyyo/newsql-spanner
 
-The Google Cloud Spanner driver of `@leyyo/sql`, on `@google-cloud/spanner` (re-exported as
-`spanner`, so applications never install it themselves). The GoogleSQL dialect. `NewsqlSpanner`
-extends `SqlBase` and implements `NewsqlBase` of `@leyyo/newsql`.
+The Google Cloud Spanner driver of `@leyyo/sql`, on `@google-cloud/spanner`. Applications import
+the library from `@leyyo/newsql-spanner/sdk` (`spanner`) and never install it themselves. The
+GoogleSQL dialect. `NewsqlSpanner` extends `SqlBase` and implements `NewsqlBase` of
+`@leyyo/newsql`.
+
+The library is loaded when a connection opens, never when the driver is imported: importing
+`@leyyo/newsql-spanner` loads no `@google-cloud/spanner`. It is re-exported from the `/sdk` entry
+only; an application that imported `spanner` from `@leyyo/newsql-spanner` changes the import
+(breaking):
+
+```ts
+import { spanner } from '@leyyo/newsql-spanner/sdk'; // was: import { spanner } from '@leyyo/newsql-spanner'
+```
 
 ```ts
 import { NEWSQL_SPANNER_CONFIG, NewsqlSpanner } from '@leyyo/newsql-spanner';
@@ -67,6 +77,14 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
 | `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`                  | `schemaTimeoutMs`           |
 | `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`                 | `acquireTimeoutMs`          |
 | `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`                  | `cancelTimeoutMs`           |
+| `NEWSQL_SPANNER_EAGER`                              | `eager`                     |
+
+The connection opens on its first statement (or transaction, stream, batch), and the driver loads
+`@google-cloud/spanner`, makes the client and runs `SELECT 1` then, so a wrong credential shows on
+that statement; its config is still checked at start. `eager: true` (`NEWSQL_SPANNER_EAGER`,
+`NEWSQL_SPANNER_<NAME>_EAGER` for a named connection) opens it at bootstrap. The connection is in
+the `sql` area, so `SQL_EAGER` of `@leyyo/sql` is its area key and wins over both; there is no
+`NEWSQL_EAGER` (see "When a connection opens" of `@leyyo/newsql`).
 
 - The options name the project, the instance and the database instead of a host and a user.
   The credentials are those of `@leyyo/cloud-gcp`: `credentialsJson` (a service account key or a
@@ -98,7 +116,8 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
   work throws itself is never mapped by its gRPC code (an `ABORTED` of another Google client is not
   a conflict of the transaction). `batch` is
   `batchUpdate`, `stream` is `runStream`.
-- `native` is the client's `Database`; mutations and stale reads go through it.
+- `native` is the client's `Database`; mutations and stale reads go through it. It exists once the
+  connection is open: before, it throws `leyyo.sql.not-open`.
 - Errors by gRPC status: `ALREADY_EXISTS` (a primary key or a unique index) is
   `SqlDuplicateError`, the null, foreign key and check messages of `FAILED_PRECONDITION` are
   `SqlIntegrityError`, `ABORTED` is `SqlDeadlockError`, `INVALID_ARGUMENT` is
@@ -123,6 +142,8 @@ Spanner checks the type of every parameter against its use and refuses a paramet
 | `null`, `undefined`                       | `STRING` (`undefined` is sent as NULL)                                                                 |
 | an empty array, an array of nulls         | `ARRAY<STRING>`                                                                                        |
 | `new NewsqlSpannerParam(value, type)`     | the given type                                                                                         |
+
+The wrappers are those of `spanner` from `@leyyo/newsql-spanner/sdk`.
 
 Spanner never turns a NULL of one type into another: a `STRING` NULL fits `STRING`, `DATE` and
 `TIMESTAMP` columns only, and `INT64`, `BOOL`, `FLOAT64`, `NUMERIC`, `JSON`, `BYTES` and array
@@ -163,6 +184,7 @@ library. The same holds in a transaction, a batch and a stream.
 | `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`           | integer \| undefined | (optional) |        |                        |
 | `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`          | integer \| undefined | (optional) |        |                        |
 | `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`           | integer \| undefined | (optional) |        |                        |
+| `NEWSQL_SPANNER_EAGER`                       | boolean \| undefined | (optional) |        |                        |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

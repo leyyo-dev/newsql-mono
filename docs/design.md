@@ -14,7 +14,8 @@ one `execute`, one set of errors, the library's own client (`native`) for the re
 A NewSQL database is a SQL database. Its connections belong in the pool of `@leyyo/sql`:
 
 - one pool, `sqls`, and one injection, `@InjectSql`, whatever the database;
-- `SqlHost` opens and closes them and registers their health checks;
+- `SqlHost` checks their config at bootstrap, opens the eager ones then and leaves the others for
+  their first statement, closes them at shutdown and registers their health checks (section 8);
 - the shared suite `sqlSuite` of `@leyyo/sql/testing/suite` checks every driver;
 - what builds on SQL connections (`@leyyo/sql-knex`, `@leyyo/scheduler-sql`, the SQL drivers of
   other monorepos) works on them without knowing them.
@@ -48,7 +49,8 @@ server's config.
   codes; the setup extends the parent's (`.configure(...)`, `.native(...)`), the config is the
   driver's own (`NEWSQL_{DRIVER}_*`).
 - Spanner has a protocol of its own. Its driver extends `SqlBase`, installs
-  `@google-cloud/spanner` and re-exports it.
+  `@google-cloud/spanner`, loads it when a connection opens and re-exports it only from
+  `@leyyo/newsql-spanner/sdk` (section 8).
 
 ## 4. Setup
 
@@ -151,3 +153,21 @@ numbers from 0, `min` at most `max`. `sqlLimits` of `@leyyo/sql` (2.0.4 and late
 options in code at `.attach()` (the constructor of `SqlBase`), a config section at its load (the
 `validate` of each driver's config), with `leyyo.sql.invalid-options`. The copy `newsqlLimits`
 that stood here until that release was installed is gone.
+
+## 8. When a connection opens (2026-11-27, broker-308)
+
+- The NewSQL connections follow section 15 of the design of leyyo/sql-mono, as every SQL
+  connection: `SqlHost` reads and checks the config of every connection at bootstrap, opens the
+  eager ones then, and leaves any other idle until its first `execute`, `transaction`, `stream` or
+  `batch`; concurrent first statements share one open. The health check of an idle connection is
+  `UP` without a ping.
+- Which connection is eager: `SQL_EAGER` of `@leyyo/sql` wins; else the connection's own `eager`
+  (option, or `NEWSQL_{DRIVER}_EAGER`, `NEWSQL_{DRIVER}_{NAME}_EAGER` for a named one, a field of
+  `NewsqlServerConfig` and of `NewsqlSpannerConfig`); else off. There is no `NEWSQL_EAGER`: the
+  connections are in the `sql` area, whose key is `SQL_EAGER`, and a second area key would only
+  repeat it.
+- CockroachDB, YugabyteDB and TiDB open through their parent driver, which loads `pg` or `mysql2`
+  when the connection opens. Spanner loads `@google-cloud/spanner` in its own `open` with
+  `await import(...)` (types with `import type`) and re-exports it only from
+  `@leyyo/newsql-spanner/sdk`; the main entry no longer exports `spanner` (breaking). A process
+  whose connection never opens never loads the library.
