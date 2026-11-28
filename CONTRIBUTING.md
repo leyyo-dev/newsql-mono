@@ -76,7 +76,7 @@ standard TC39 decorators, `@leyyo/core` imported first.
   `migrateCheck` of `workspaces/base/test/migrate-check.ts` (a section of each driver's test), given
   the driver's statements; `@leyyo/sql-migrate` and `@leyyo/migrate` are dev dependencies of
   `workspaces/base` for it.
-- Every driver runs the shared suite of `@leyyo/sql/testing/suite` (`sqlSuite`) through its own config
+- Every driver runs the shared suite of `@leyyo/sql-testing` (`sqlSuite`) through its own config
   when its host is set, and skips it otherwise; the memory implementation of SQL (`prv.6.8`) is
   SQLite in memory, in `@leyyo/sql-sqlite`.
   | Variable                                                 | Local value                                              |

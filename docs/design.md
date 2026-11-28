@@ -16,7 +16,7 @@ A NewSQL database is a SQL database. Its connections belong in the pool of `@ley
 - one pool, `sqls`, and one injection, `@InjectSql`, whatever the database;
 - `SqlHost` checks their config at bootstrap, opens the eager ones then and leaves the others for
   their first statement, closes them at shutdown and registers their health checks (section 8);
-- the shared suite `sqlSuite` of `@leyyo/sql/testing/suite` checks every driver;
+- the shared suite `sqlSuite` of `@leyyo/sql-testing` checks every driver;
 - what builds on SQL connections (`@leyyo/sql-knex`, `@leyyo/scheduler-sql`, the SQL drivers of
   other monorepos) works on them without knowing them.
 - `@leyyo/sql-migrate` runs their migrations and seeds like those of every SQL connection
