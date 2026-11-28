@@ -60,6 +60,14 @@ NewsqlSpanner.create('catalog')
   .attach();
 ```
 
+- `.attach()` is optional for every NewSQL driver, as for every SQL driver: a setup left without
+  it (`NewsqlTidb.create('reports').configure(NEWSQL_TIDB_REPORTS_CONFIG);`) is attached by
+  `SqlHost` at bootstrap, before any connection opens, in the order the setups were created, and
+  then opens exactly like an attached one: on its first statement, or at bootstrap when it is eager.
+  Until then no library is loaded and no credential is read, Spanner's included. Read it with
+  `sqls.get('reports')` or `@InjectSql('reports')`.
+- Only `SqlHost` attaches such a setup. Where `SqlHost` does not run (a script that opens its
+  connection itself), a setup without `.attach()` is never built: keep `.attach()` there.
 - `SqlHost` reads and checks the config of every connection at bootstrap, opened or not: a
   missing or wrong key stops the start though nothing connects.
 - The first statement pays the connect and the load of the library (`pg`, `mysql2` through the

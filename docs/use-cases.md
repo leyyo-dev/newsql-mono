@@ -163,7 +163,8 @@ library is imported with its module either way.
 or `batch`, like every SQL connection; its config is still read and checked at start. Spanner's
 driver loads `@google-cloud/spanner` only when the connection opens and keeps it out of its main
 entry (`@leyyo/newsql-spanner/sdk`). `.configure({ eager: true })`, `NEWSQL_SPANNER_EAGER` or
-`SQL_EAGER`, the key of the whole `sql` area, opens it at bootstrap again.
+`SQL_EAGER`, the key of the whole `sql` area, opens it at bootstrap again. `.attach()` may be left
+out: `SqlHost` attaches the setup at start and it stays closed the same way.
 
 ```ts
 NewsqlCockroachdb.create().configure(NEWSQL_COCKROACHDB_CONFIG).attach(); // NEWSQL_COCKROACHDB_EAGER=true to open it at start
@@ -180,7 +181,7 @@ NewsqlSpanner.create('catalog').configure(NEWSQL_SPANNER_CONFIG).attach(); // op
   shows there, not at start. `SQL_EAGER=true` brings the start-time check back for every SQL
   connection, NewSQL ones too, without a code change.
 
-**newsql-u112** newsql-t108, newsql-t109, newsql-t110, newsql-t111
+**newsql-u112** newsql-t108, newsql-t109, newsql-t110, newsql-t111, newsql-t113, newsql-t114
 
 ## Spanner's other dialect and features (planned, todo [4])
 

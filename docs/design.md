@@ -171,3 +171,8 @@ that stood here until that release was installed is gone.
   `await import(...)` (types with `import type`) and re-exports it only from
   `@leyyo/newsql-spanner/sdk`; the main entry no longer exports `spanner` (breaking). A process
   whose connection never opens never loads the library.
+- `.attach()` is optional (`dsr.4.5`, newsql-107): `SqlHost` attaches every setup left without it
+  at bootstrap, before it reads the configs and opens the eager ones, so both forms open alike. A
+  setup left without `.attach()` touches no library and no credential before its first statement,
+  and `SQL_EAGER` or its own `NEWSQL_{DRIVER}_{NAME}_EAGER` opens it at bootstrap like an attached
+  one. Nothing else attaches it: where `SqlHost` does not run, the setup is never built.

@@ -84,7 +84,9 @@ The connection opens on its first statement (or transaction, stream, batch), and
 that statement; its config is still checked at start. `eager: true` (`NEWSQL_SPANNER_EAGER`,
 `NEWSQL_SPANNER_<NAME>_EAGER` for a named connection) opens it at bootstrap. The connection is in
 the `sql` area, so `SQL_EAGER` of `@leyyo/sql` is its area key and wins over both; there is no
-`NEWSQL_EAGER` (see "When a connection opens" of `@leyyo/newsql`).
+`NEWSQL_EAGER` (see "When a connection opens" of `@leyyo/newsql`). The same holds for a setup left
+without `.attach()`: `SqlHost` attaches it at start and it reads no credential and loads no
+library before its first statement either.
 
 - The options name the project, the instance and the database instead of a host and a user.
   The credentials are those of `@leyyo/cloud-gcp`: `credentialsJson` (a service account key or a
