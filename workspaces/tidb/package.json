@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/newsql-tidb",
-  "version": "2.0.12",
+  "version": "2.0.13",
   "description": "The TiDB driver of the Leyyo SQL base, on the mysql2 of @leyyo/sql-mysql",
   "keywords": [
     "leyyo",
@@ -8,6 +8,7 @@
     "newsql",
     "database",
     "tidb",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"

@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/newsql",
-  "version": "2.0.17",
+  "version": "2.0.18",
   "description": "The NewSQL base of the Leyyo platform: the NewsqlBase type and the server config of the NewSQL drivers of @leyyo/sql",
   "keywords": [
     "leyyo",
     "sql",
     "newsql",
     "database",
+    "stable",
     "typescript",
     "x-be-component",
     "x-mr-child"

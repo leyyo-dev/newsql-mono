@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/newsql-spanner",
-  "version": "2.0.17",
+  "version": "2.0.18",
   "description": "The Google Cloud Spanner driver of the Leyyo SQL base, on @google-cloud/spanner",
   "keywords": [
     "leyyo",
@@ -9,6 +9,7 @@
     "database",
     "spanner",
     "gcp",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"
