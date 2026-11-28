@@ -46,7 +46,12 @@ export function serverHooksSuite(target: ServerHooksTarget): void {
       sqls.hook({ opened: (e) => void got.push(e) }, { digestKey: KEY });
       const db = target.driver
         .create()
-        .configure({ host: 'db.local', database: 'app', user: target.user, password: 'Fener77!!' })
+        .configure({
+          host: 'db.local',
+          database: 'app',
+          user: target.user,
+          password: 'Foobar123!!',
+        })
         .attach();
       await db.connect();
       onTestFinished(() => db.close());
@@ -59,8 +64,8 @@ export function serverHooksSuite(target: ServerHooksTarget): void {
         given: 'options',
         fields: { host: 'db.local', database: 'app', user: target.user },
       });
-      testMatch.same(event?.fields['password'], sourceHookTool.digest('Fener77!!', KEY));
-      assert.ok(!JSON.stringify(event).includes('Fener77'));
+      testMatch.same(event?.fields['password'], sourceHookTool.digest('Foobar123!!', KEY));
+      assert.ok(!JSON.stringify(event).includes('Foobar123'));
     });
   });
 }

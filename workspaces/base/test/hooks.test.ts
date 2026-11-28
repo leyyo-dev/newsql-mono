@@ -29,7 +29,7 @@ describe('hooks', () => {
     const hooks = new HookSet<SourceHook>('sql', '@leyyo/sql');
     const got: SourceOpened[] = [];
     hooks.add({ opened: (e) => void got.push(e) }, { digestKey: KEY });
-    const options = { host: 'db.local', database: 'app', user: 'root', password: 'Fener77!!' };
+    const options = { host: 'db.local', database: 'app', user: 'root', password: 'Foobar123!!' };
     const settings = sourceSettings.of(options, HookConfig, { area: 'sql', name: 'main' }, 'main');
     sourceHookTool.opened(hooks, {
       area: 'sql',
@@ -45,8 +45,8 @@ describe('hooks', () => {
       host: 'db.local',
       database: 'app',
       user: 'root',
-      password: sourceHookTool.digest('Fener77!!', KEY),
+      password: sourceHookTool.digest('Foobar123!!', KEY),
     });
-    assert.ok(!JSON.stringify(got[0]).includes('Fener77'));
+    assert.ok(!JSON.stringify(got[0]).includes('Foobar123'));
   });
 });
