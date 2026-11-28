@@ -79,14 +79,16 @@ standard TC39 decorators, `@leyyo/core` imported first.
 - Every driver runs the shared suite of `@leyyo/sql/testing/suite` (`sqlSuite`) through its own config
   when its host is set, and skips it otherwise; the memory implementation of SQL (`prv.6.8`) is
   SQLite in memory, in `@leyyo/sql-sqlite`.
-  | Variable                                                 | Local value                                             |
-  | -------------------------------------------------------- | ------------------------------------------------------- |
-  | `NEWSQL_COCKROACHDB_HOST`, `_PORT`, `_DATABASE`, `_USER` | `127.0.0.1`, `26257`, `defaultdb`, `root`               |
-  | `NEWSQL_YUGABYTEDB_HOST`, `_PORT`, `_DATABASE`, `_USER`  | `127.0.0.1`, `5433`, `yugabyte`, `yugabyte`             |
-  | `NEWSQL_TIDB_HOST`, `_PORT`, `_DATABASE`, `_USER`        | `127.0.0.1`, `4000`, `test`, `root`                     |
-  | `SPANNER_EMULATOR_HOST`                                  | `127.0.0.1:9011`; the suite creates `leyyo/suite/suite` |
-- A local run, on the containers of `~/projects/manage/docker/README.md`, whose Env blocks give
-  the variables: `my-cockroach`, `my-yugabyte`, `my-tidb` and `my-spanner-emulator`.
+  | Variable                                                 | Local value                                              |
+  | -------------------------------------------------------- | -------------------------------------------------------- |
+  | `NEWSQL_COCKROACHDB_HOST`, `_PORT`, `_DATABASE`, `_USER` | `127.0.0.1`, `56257`, `defaultdb`, `root`                |
+  | `NEWSQL_YUGABYTEDB_HOST`, `_PORT`, `_DATABASE`, `_USER`  | `127.0.0.1`, `35433`, `yugabyte`, `yugabyte`             |
+  | `NEWSQL_TIDB_HOST`, `_PORT`, `_DATABASE`, `_USER`        | `127.0.0.1`, `34000`, `test`, `root`                     |
+  | `SPANNER_EMULATOR_HOST`                                  | `127.0.0.1:39011`; the suite creates `leyyo/suite/suite` |
+- A local run, on the containers of the leyyo catalog (`test-containers/README.md` of
+  leyyo/docker-compose), whose Env blocks give the variables: `ly-cockroach`, `ly-yugabyte`,
+  `ly-tidb` and `ly-spanner-emulator`; start one with
+  `docker compose -f ~/projects/leyyo/docker-compose/test-containers/compose.yaml --profile cockroach up -d`.
 - CockroachDB on a slow Docker disk may stop with a "disk stall". The Spanner emulator answers a
   failing statement after seconds, so its suite runs with long timeouts.
 
