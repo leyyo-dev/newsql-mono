@@ -59,14 +59,19 @@ const reports = NewsqlCockroachdb.create('reports')
 | `NEWSQL_COCKROACHDB_POOL_MIN`, `_POOL_MAX`, `_POOL_IDLE_TIMEOUT_MS`                         | `pool`                                                                                         |
 | `NEWSQL_COCKROACHDB_CONNECT_TIMEOUT_MS`, `_STATEMENT_TIMEOUT_MS`, `_STREAM_IDLE_TIMEOUT_MS` | the timeouts (connect 10 s, statement 5 min, stream idle 60 s when missing; `0` turns one off) |
 | `NEWSQL_COCKROACHDB_SSL`                                                                    | `ssl`                                                                                          |
+| `NEWSQL_COCKROACHDB_INSECURE_REASON`                                                        | `insecure.reason`                                                                              |
 | `NEWSQL_COCKROACHDB_EAGER`                                                                  | `eager`                                                                                        |
 
-- TLS follows `@leyyo/sql-postgres` (2026-12-02): without `ssl` (`NEWSQL_COCKROACHDB_SSL`), a host off
-  loopback connects with TLS and the server's certificate verified, so a server without TLS fails
-  the connect; on loopback (the local containers) nothing changes. `ssl: false` or
-  `rejectUnauthorized: false` off loopback is refused at attach unless the connection has an
-  exception with its reason, given in code: `.configure({ ..., ssl: false, insecure: { reason:
-'mTLS by the mesh' } })`. Prefer turning TLS on and giving the server's CA,
+- **Behaviour change (2026-12-02, common-1660):** TLS follows `@leyyo/sql-postgres` and the
+  transport policy of `@leyyo/core`: without `ssl` (`NEWSQL_COCKROACHDB_SSL`), a host off loopback connects
+  with TLS and the server's certificate verified, so a server without TLS fails the connect; on
+  loopback (the local containers) nothing changes. `ssl: false` or `rejectUnauthorized: false` off
+  loopback is refused at attach (or when the config is read, at start) unless the connection has
+  an exception with its reason: `NEWSQL_COCKROACHDB_INSECURE_REASON` (newsql-t116), or in code
+  `.configure({ ..., ssl: false, insecure: { reason: 'mTLS by the mesh' } })`, or the trusted
+  network of the deployment (`TRANSPORT_TRUSTED_HOSTS`). The reason is required in `staging` and
+  `production`; every exception is warned about once and listed in the health output
+  (`transport-exceptions`). Prefer turning TLS on and giving the server's CA,
   `.native({ ssl: { ca } })`.
 - The config is its own: it has no aliases and never falls back to `SQL_POSTGRES_*`, which
   name another server. A connection named `reports` reads `NEWSQL_COCKROACHDB_REPORTS_*`.

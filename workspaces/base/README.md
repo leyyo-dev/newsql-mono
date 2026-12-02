@@ -37,7 +37,7 @@ connections of `@leyyo/sql` (`sqls`, `@InjectSql`).
   `defaultPort`. A driver that speaks another database's protocol extends that driver's class
   (`NewsqlCockroachdb extends SqlPostgres`), so the base is an interface.
 - `NewsqlServerConfig`: the fields of a server's config (`<PREFIX>_HOST`, `_PORT`, `_DATABASE`,
-  `_USER`, `_PASSWORD`, `_POOL_*`, the timeouts, `_SSL`, `_EAGER`), which each driver's config
+  `_USER`, `_PASSWORD`, `_POOL_*`, the timeouts, `_SSL`, `_INSECURE_REASON`, `_EAGER`), which each driver's config
   class extends under its own `@Config`. It has no aliases: the variables of the protocol's library (`PGHOST`,
   ...) name another server.
 - `newsqlPorts.withDefault(options, library, port)`: the options with the database's default port

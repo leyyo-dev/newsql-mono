@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/newsql-yugabytedb",
-  "version": "2.0.16",
+  "version": "2.0.17",
   "description": "The YugabyteDB (YSQL) driver of the Leyyo SQL base, on the pg of @leyyo/sql-postgres",
   "keywords": [
     "leyyo",
@@ -64,8 +64,8 @@
   "peerDependencies": {
     "@leyyo/core": "^2.0.144",
     "@leyyo/sql": "^2.0.28",
-    "@leyyo/sql-postgres": "^2.0.19",
-    "@leyyo/newsql": "^2.0.12",
+    "@leyyo/sql-postgres": "^2.0.25",
+    "@leyyo/newsql": "^2.0.21",
     "@leyyo/sql-knex": "^2.0.18"
   },
   "devDependencies": {

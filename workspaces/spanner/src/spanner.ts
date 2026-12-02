@@ -1,4 +1,4 @@
-import { BaseError, DeveloperError, logger } from '@leyyo/core';
+import { BaseError, DeveloperError, logger, transportPolicy } from '@leyyo/core';
 import { NewsqlQuotaError, type NewsqlBase } from '@leyyo/newsql';
 import {
   SqlAuthenticationError,
@@ -156,6 +156,50 @@ export class NewsqlSpanner
   ) {
     super('spanner', name, settings, library);
     this._library = library ?? {};
+    // Options given in code are checked at attach; a config section when it is read.
+    if ('options' in settings) {
+      this._checkTransport(settings.options);
+    }
+  }
+
+  /**
+   * The options of the config, checked by the transport policy when they are read (at start).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  protected override toOptions(values: NewsqlSpannerOptions): NewsqlSpannerOptions {
+    this._checkTransport(values);
+    return values;
+  }
+
+  /**
+   * Reports the connection to the transport policy of `@leyyo/core` (common-1660). The emulator
+   * (`SPANNER_EMULATOR_HOST`, read by the library) speaks plain gRPC: on loopback it goes as it is,
+   * elsewhere only with an exception (`insecure`). `sslCreds` of `.native(...)` that are not secure
+   * (`grpc.credentials.createInsecure()`) are plain too. Otherwise the library speaks TLS to
+   * Google, verified, and nothing is reported.
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  private _checkTransport(options: NewsqlSpannerOptions): void {
+    const emulator = process.env['SPANNER_EMULATOR_HOST'];
+    const creds = this._library.sslCreds as { _isSecure?: () => boolean } | undefined;
+    const isPlainCreds = typeof creds?._isSecure === 'function' && !creds._isSecure();
+    if ((emulator === undefined || emulator === '') && !isPlainCreds) {
+      return;
+    }
+    transportPolicy.check({
+      kind: 'spanner',
+      name: this.name,
+      address:
+        emulator === undefined || emulator === ''
+          ? (this._library.apiEndpoint ?? this._library.servicePath ?? 'spanner.googleapis.com')
+          : emulator,
+      tls: 'none',
+      // The emulator takes no login; plain sslCreds still send the login of the library.
+      hasCredentials: emulator === undefined || emulator === '',
+      insecure: options.insecure,
+      setting:
+        'SPANNER_EMULATOR_HOST (loopback only), the sslCreds of .native(...), or NEWSQL_SPANNER_INSECURE_REASON',
+    });
   }
 
   /**

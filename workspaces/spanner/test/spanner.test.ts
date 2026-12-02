@@ -517,6 +517,7 @@ describe('sealed fields', () => {
       'credentialsJson',
       'database',
       'impersonateServiceAccount',
+      'insecure',
       'instance',
       'projectId',
     ]);

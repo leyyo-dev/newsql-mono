@@ -81,6 +81,7 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
 | `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`                 | `acquireTimeoutMs`          |
 | `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`                  | `cancelTimeoutMs`           |
 | `NEWSQL_SPANNER_EAGER`                              | `eager`                     |
+| `NEWSQL_SPANNER_INSECURE_REASON`                    | `insecure.reason`           |
 
 The connection opens on its first statement (or transaction, stream, batch), and the driver loads
 `@google-cloud/spanner`, makes the client and runs `SELECT 1` then, so a wrong credential shows on
@@ -131,6 +132,14 @@ library before its first statement either.
   `RESOURCE_EXHAUSTED` is `NewsqlQuotaError` of `@leyyo/newsql` (429), missing or refused
   credentials are `SqlAuthenticationError`.
 - With `SPANNER_EMULATOR_HOST` set the client library itself connects to the emulator.
+- **Behaviour change (2026-12-02, common-1660):** the emulator speaks plain gRPC, so the
+  connection reports it to the transport policy of `@leyyo/core` at attach (or when the config is
+  read, at start): an emulator on loopback (`localhost:9010`) goes as it is; one off loopback is
+  refused (`leyyo.core.transport.refused`) unless the connection has an exception with its reason,
+  `NEWSQL_SPANNER_INSECURE_REASON` or `insecure: { reason }` (newsql-t118), or its host is in
+  `TRANSPORT_TRUSTED_HOSTS`. The same for `sslCreds` of `.native(...)` that are not secure
+  (`grpc.credentials.createInsecure()`, newsql-t119). Without either, the library speaks TLS to
+  Google with the certificate verified and nothing changes.
 - Knex has no Spanner dialect, so there is no knex type for it.
 - The migrations of `@leyyo/sql-migrate` run on Spanner like on every SQL connection
   (`leyyo migrate sql --spanner catalog`, `SQL_MIGRATE_ON_START`), but Spanner has no lock of its
@@ -187,18 +196,19 @@ library. The same holds in a transaction, a batch and a stream.
 
 ## Environment variables
 
-| Key                                          | Type                 | Default    | Secret | Aliases                |
-| -------------------------------------------- | -------------------- | ---------- | ------ | ---------------------- |
-| `NEWSQL_SPANNER_PROJECT_ID`                  | text \| undefined    | (optional) |        | `GOOGLE_CLOUD_PROJECT` |
-| `NEWSQL_SPANNER_CREDENTIALS_JSON`            | text \| undefined    | (optional) | secret |                        |
-| `NEWSQL_SPANNER_IMPERSONATE_SERVICE_ACCOUNT` | text \| undefined    | (optional) |        |                        |
-| `NEWSQL_SPANNER_INSTANCE`                    | text                 | (required) |        |                        |
-| `NEWSQL_SPANNER_DATABASE`                    | text                 | (required) |        |                        |
-| `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`        | integer \| undefined | (optional) |        |                        |
-| `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`           | integer \| undefined | (optional) |        |                        |
-| `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`          | integer \| undefined | (optional) |        |                        |
-| `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`           | integer \| undefined | (optional) |        |                        |
-| `NEWSQL_SPANNER_EAGER`                       | boolean \| undefined | (optional) |        |                        |
+| Key                                          | Type                 | Default    | Secret     | Aliases                |
+| -------------------------------------------- | -------------------- | ---------- | ---------- | ---------------------- |
+| `NEWSQL_SPANNER_PROJECT_ID`                  | text \| undefined    | (optional) |            | `GOOGLE_CLOUD_PROJECT` |
+| `NEWSQL_SPANNER_CREDENTIALS_JSON`            | text \| undefined    | (optional) | secret     |                        |
+| `NEWSQL_SPANNER_IMPERSONATE_SERVICE_ACCOUNT` | text \| undefined    | (optional) |            |                        |
+| `NEWSQL_SPANNER_INSTANCE`                    | text                 | (required) |            |                        |
+| `NEWSQL_SPANNER_DATABASE`                    | text                 | (required) |            |                        |
+| `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`        | integer \| undefined | (optional) |            |                        |
+| `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`           | integer \| undefined | (optional) |            |                        |
+| `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`          | integer \| undefined | (optional) |            |                        |
+| `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`           | integer \| undefined | (optional) |            |                        |
+| `NEWSQL_SPANNER_EAGER`                       | boolean \| undefined | (optional) |            |                        |
+| `NEWSQL_SPANNER_INSECURE_REASON`             | text \| undefined    | undefined  | (optional) |                        |     |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

@@ -242,7 +242,7 @@ describe('sealed fields', () => {
       .decoratorsOf(NewsqlYugabytedbConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
       .sort();
-    testMatch.same(sealed, ['database', 'host', 'password', 'port', 'ssl', 'user']);
+    testMatch.same(sealed, ['database', 'host', 'insecure', 'password', 'port', 'ssl', 'user']);
   });
 });
 

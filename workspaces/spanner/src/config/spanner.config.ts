@@ -1,4 +1,10 @@
-import { Config, Field, Sealed } from '@leyyo/core';
+import {
+  Config,
+  Field,
+  Sealed,
+  TransportInsecureConfig,
+  type TransportInsecure,
+} from '@leyyo/core';
 import { sqlLimits } from '@leyyo/sql';
 import { gcpCredentials, type GcpCredentialsOptions } from '@leyyo/cloud-gcp';
 
@@ -44,6 +50,13 @@ export interface NewsqlSpannerOptions extends GcpCredentialsOptions {
    * `SQL_EAGER` of `@leyyo/sql` wins over it.
    */
   readonly eager?: boolean | undefined;
+  /**
+   * The exception from the transport policy of `@leyyo/core` (common-1660): the emulator
+   * (`SPANNER_EMULATOR_HOST`) speaks plain gRPC, so off loopback it is refused unless the
+   * connection has `insecure: { reason }`; the same for `sslCreds` of `.native(...)` that are not
+   * secure. The reason is required in `staging` and `production`.
+   */
+  readonly insecure?: TransportInsecure | undefined;
 }
 
 /**
@@ -79,4 +92,6 @@ export class NewsqlSpannerConfig
    * statement). `SQL_EAGER` wins over it.
    */
   @Field('boolean | undefined') eager: boolean | undefined;
+  /** `NEWSQL_SPANNER_INSECURE_REASON`: the exception from the transport policy, with its reason. */
+  @Field(TransportInsecureConfig) @Sealed() insecure!: TransportInsecureConfig;
 }
