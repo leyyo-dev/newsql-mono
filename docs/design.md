@@ -22,7 +22,9 @@ A NewSQL database is a SQL database. Its connections belong in the pool of `@ley
 - `@leyyo/sql-migrate` runs their migrations and seeds like those of every SQL connection
   (`leyyo migrate sql --cockroachdb`, `SQL_MIGRATE_ON_START`), with a dialect per database of its
   own (decided 2026-11-20): no `@leyyo/newsql-migrate`, so one history, one lock and one command
-  cover a service whose SQL connections mix PostgreSQL and CockroachDB;
+  cover a service whose SQL connections mix PostgreSQL and CockroachDB. Spanner has no lock of its
+  own, so its migrations hold `migrateLock` of `@leyyo/migrate` in the lock store of `@leyyo/lock`
+  the application attaches (2026-12-02; a lease row in `leyyo_migrations_lease` before);
 - the hooks of `sqls.hook(...)` (`docs/hooks.md` of leyyo/common-mono) hear them open and close
   like every SQL connection: area `sql`, their own `tech` (`cockroachdb`), the password of their
   config (`NewsqlServerConfig`, `@Secret()`) as a digest. No `newsqls.hook(...)`, no `NewsqlHook`.

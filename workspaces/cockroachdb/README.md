@@ -61,6 +61,13 @@ const reports = NewsqlCockroachdb.create('reports')
 | `NEWSQL_COCKROACHDB_SSL`                                                                    | `ssl`                                                                                          |
 | `NEWSQL_COCKROACHDB_EAGER`                                                                  | `eager`                                                                                        |
 
+- TLS follows `@leyyo/sql-postgres` (2026-12-02): without `ssl` (`NEWSQL_COCKROACHDB_SSL`), a host off
+  loopback connects with TLS and the server's certificate verified, so a server without TLS fails
+  the connect; on loopback (the local containers) nothing changes. `ssl: false` or
+  `rejectUnauthorized: false` off loopback is refused at attach unless the connection has an
+  exception with its reason, given in code: `.configure({ ..., ssl: false, insecure: { reason:
+'mTLS by the mesh' } })`. Prefer turning TLS on and giving the server's CA,
+  `.native({ ssl: { ca } })`.
 - The config is its own: it has no aliases and never falls back to `SQL_POSTGRES_*`, which
   name another server. A connection named `reports` reads `NEWSQL_COCKROACHDB_REPORTS_*`.
 - The connection opens on its first statement (or transaction, stream, batch), and the parent

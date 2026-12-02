@@ -128,9 +128,9 @@ spanner databases ddl update` from CI.
 **What Leyyo offers.** The NewSQL connections are SQL connections of `@leyyo/sql`, so
 `@leyyo/sql-migrate` runs their files (`migrations/cockroachdb/ledger/V001__accounts.sql`) and
 steps in code with those of PostgreSQL, under one command (`leyyo migrate sql`). Each database
-gets its own lock: an advisory lock on CockroachDB and YugabyteDB, `GET_LOCK` on TiDB, a lease row
-written in short transactions on Spanner, whose transactions cannot stay open while schema changes
-run.
+gets its own lock: an advisory lock on CockroachDB and YugabyteDB, `GET_LOCK` on TiDB, and on
+Spanner, whose transactions cannot stay open while schema changes run, the lock of `@leyyo/lock`
+in the lock store the service attaches (`locks.use(recordsLockStore({ store: 'main' }))`).
 
 ```ts
 migrations.define({ connection: 'ledger', version: 3, name: 'fill-balances', up: fill });

@@ -26,6 +26,8 @@ import {
 import { NewsqlQuotaError } from '@leyyo/newsql';
 import { sqlSuite } from '@leyyo/sql-testing';
 import { gcpCredentials } from '@leyyo/cloud-gcp';
+import { locks } from '@leyyo/lock';
+import { memoryLockStore } from '@leyyo/lock-testing';
 import {
   NEWSQL_SPANNER_CONFIG,
   NewsqlSpanner,
@@ -762,9 +764,13 @@ describe.skipIf(emulator === undefined)('migrations', () => {
 
   afterEach(() => {
     sqls.$testReset();
+    locks.$testReset();
   });
 
-  test('[newsql-t70] Spanner: a lease row, schema changes outside transactions; files and steps in code run once (one run on the emulator)', async () => {
+  test('[newsql-t70] Spanner: the lock of @leyyo/lock, schema changes outside transactions; files and steps in code run once (one run on the emulator)', async () => {
+    // Spanner has no lock of its own: its migrations hold migrateLock of @leyyo/migrate, in the
+    // lock store the application attaches.
+    locks.use(memoryLockStore());
     const db = NewsqlSpanner.create(`migrate-${String(Date.now())}`)
       .configure({ projectId: PROJECT, instance: INSTANCE, database: DATABASE })
       .attach();
@@ -775,9 +781,8 @@ describe.skipIf(emulator === undefined)('migrations', () => {
           `CREATE TABLE ${t} (id INT64 NOT NULL, name STRING(100) NOT NULL) PRIMARY KEY (id)`,
         insert: (t, id, name) => `INSERT INTO ${t} (id, name) VALUES (${String(id)}, '${name}')`,
         drop: (t) => `DROP TABLE ${t}`,
-        dropHistory: ['DROP TABLE leyyo_migrations', 'DROP TABLE leyyo_migrations_lease'],
-        oneRun:
-          'the emulator runs one schema change or read-write transaction at a time; Spanner itself takes the lease checks of a waiting pod beside the DDL',
+        dropHistory: ['DROP TABLE leyyo_migrations'],
+        oneRun: 'the emulator runs one schema change or read-write transaction at a time',
       });
     } finally {
       await db.close();

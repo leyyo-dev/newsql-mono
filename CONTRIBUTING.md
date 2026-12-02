@@ -75,7 +75,9 @@ standard TC39 decorators, `@leyyo/core` imported first.
 - The migrations of `@leyyo/sql-migrate` run on every driver's server through one check,
   `migrateCheck` of `workspaces/base/test/migrate-check.ts` (a section of each driver's test), given
   the driver's statements; `@leyyo/sql-migrate` and `@leyyo/migrate` are dev dependencies of
-  `workspaces/base` for it.
+  `workspaces/base` for it. Spanner's migrations hold the lock of `@leyyo/lock`, so its check
+  attaches `memoryLockStore()` of `@leyyo/lock-testing` and resets `locks` after each test
+  (`@leyyo/lock` and `@leyyo/lock-testing` are dev dependencies of `workspaces/spanner`).
 - Every driver runs the shared suite of `@leyyo/sql-testing` (`sqlSuite`; a dev dependency next to Vitest) through its own config
   when its host is set, and skips it otherwise; the memory implementation of SQL (`prv.6.8`) is
   SQLite in memory, in `@leyyo/sql-sqlite`.

@@ -15,12 +15,11 @@ export interface MigrateCheckDialect {
   readonly insert: (table: string, id: number, name: string) => string;
   /** Drops the table. */
   readonly drop: (table: string) => string;
-  /** Drops the history (and the lease table, where the database has one). */
+  /** Drops the history table. */
   readonly dropHistory: readonly string[];
   /**
    * Why the server cannot take two runs at once, when it cannot (the Spanner emulator runs one
-   * schema change or read-write transaction at a time, so the waiting run's lease checks fail the
-   * holder's DDL); one run then.
+   * schema change or read-write transaction at a time); one run then.
    */
   readonly oneRun?: string;
 }
@@ -29,7 +28,8 @@ export interface MigrateCheckDialect {
  * The migrations of `@leyyo/sql-migrate` on a NewSQL server, shared by the drivers' tests: a SQL
  * file of two statements (a `;` inside a quoted name) and a step in code run once by version,
  * though two runs start at once (one where `oneRun` says why); a file changed after it ran stops the next run. `db` is open, its
- * name unique; the history is dropped before and after.
+ * name unique; the history is dropped before and after. A database without a lock of its own
+ * (Spanner) needs a lock store of `@leyyo/lock` attached by the caller (`locks.use(...)`).
  */
 export async function migrateCheck(db: SqlBase, dialect: MigrateCheckDialect): Promise<void> {
   const appDir = mkdtempSync(join(tmpdir(), 'leyyo-newsql-migrate-'));

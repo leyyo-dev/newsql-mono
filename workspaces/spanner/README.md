@@ -132,6 +132,15 @@ library before its first statement either.
   credentials are `SqlAuthenticationError`.
 - With `SPANNER_EMULATOR_HOST` set the client library itself connects to the emulator.
 - Knex has no Spanner dialect, so there is no knex type for it.
+- The migrations of `@leyyo/sql-migrate` run on Spanner like on every SQL connection
+  (`leyyo migrate sql --spanner catalog`, `SQL_MIGRATE_ON_START`), but Spanner has no lock of its
+  own: they hold `migrateLock` of `@leyyo/migrate`, the lock `migrate:spanner/<name>` in the lock
+  store of `@leyyo/lock`. An application whose Spanner connections have migrations attaches one at
+  start, before they run: `locks.use(recordsLockStore({ store: 'main' }))` of
+  `@leyyo/lock-records`, or `cacheLockStore` of `@leyyo/lock-cache` on Redis; a test uses
+  `memoryLockStore()` of `@leyyo/lock-testing`. Without one the run stops before any step with the
+  developer error `leyyo.migrate.no-lock-store`. There is no `leyyo_migrations_lease` table any
+  more; one left from an earlier release can be dropped.
 
 ## Parameter types
 
