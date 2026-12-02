@@ -50,7 +50,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@leyyo/build": "^2.0.32",
+    "@leyyo/build": "^2.0.52",
     "@leyyo/http": "^2.0.0",
     "@leyyo/server": "^2.0.0",
     "@leyyo/sql-testing": "^2.0.0",
