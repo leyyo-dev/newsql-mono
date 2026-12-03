@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   config,
+  ConfigLoadError,
   envSource,
   packageGuard,
   registry,
@@ -233,6 +234,28 @@ describe('transaction retries', () => {
     runs = 0;
     await assert.rejects(db.transaction(work, { retries: 1 }), SqlDeadlockError);
     assert.equal(runs, 2);
+  });
+});
+
+describe('config', () => {
+  afterEach(() => {
+    config.$testReset();
+  });
+
+  test('[newsql-t123] the config has no aliases and never falls back to SQL_POSTGRES_*, which name another server', () => {
+    config.load({
+      sources: [
+        testTool.source({
+          SQL_POSTGRES_HOST: 'other.local',
+          SQL_POSTGRES_DATABASE: 'x',
+          SQL_POSTGRES_USER: 'x',
+          PGHOST: 'other.local',
+          PGDATABASE: 'x',
+          PGUSER: 'x',
+        }),
+      ],
+    });
+    assert.throws(() => config.get(NewsqlYugabytedbConfig), ConfigLoadError);
   });
 });
 

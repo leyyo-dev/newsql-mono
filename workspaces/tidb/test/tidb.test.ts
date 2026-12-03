@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, envSource, packageGuard, registry, Sealed } from '@leyyo/core';
+import { config, ConfigLoadError, envSource, packageGuard, registry, Sealed } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { ServiceUnavailableError } from '@leyyo/core';
 import { NewsqlQuotaError } from '@leyyo/newsql';
@@ -180,6 +180,25 @@ describe.skipIf(!isSet)('transactions', () => {
     } finally {
       await db.close();
     }
+  });
+});
+
+describe('config', () => {
+  afterEach(() => {
+    config.$testReset();
+  });
+
+  test('[newsql-t124] the config has no aliases and never falls back to SQL_MYSQL_*, which name another server', () => {
+    config.load({
+      sources: [
+        testTool.source({
+          SQL_MYSQL_HOST: 'other.local',
+          SQL_MYSQL_DATABASE: 'x',
+          SQL_MYSQL_USER: 'x',
+        }),
+      ],
+    });
+    assert.throws(() => config.get(NewsqlTidbConfig), ConfigLoadError);
   });
 });
 
