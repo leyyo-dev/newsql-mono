@@ -29,7 +29,8 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
 
 @Injectable()
 class LedgerService {
-  @InjectSql() accessor db!: SqlBase; // CockroachDB here, PostgreSQL elsewhere
+  @InjectSql()
+  accessor db!: SqlBase; // CockroachDB here, PostgreSQL elsewhere
 }
 ```
 
