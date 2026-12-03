@@ -25,5 +25,6 @@ export class NewsqlTidbConfig extends NewsqlServerConfig implements NewsqlTidbOp
    * the statement each; 5 seconds when missing, `0` turns the limit off. Read by the
    * `@leyyo/sql-mysql` release that has `killQuery`; an older one ignores it.
    */
-  @Field('leyyo.core.Integer | undefined') killTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  killTimeoutMs: number | undefined;
 }
