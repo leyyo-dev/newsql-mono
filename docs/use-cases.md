@@ -131,7 +131,7 @@ spanner databases ddl update` from CI.
 steps in code with those of PostgreSQL, under one command (`leyyo migrate sql`). Each database
 gets its own lock: an advisory lock on CockroachDB and YugabyteDB, `GET_LOCK` on TiDB, and on
 Spanner, whose transactions cannot stay open while schema changes run, the lock of `@leyyo/lock`
-in the lock store the service attaches (`locks.use(recordsLockStore({ store: 'main' }))`).
+in the lock store the service attaches (`LockRecords.create().configure({ store: 'main' }).attach()`).
 
 ```ts
 migrations.define({ connection: 'ledger', version: 3, name: 'fill-balances', up: fill });

@@ -145,9 +145,9 @@ library before its first statement either.
   (`leyyo migrate sql --spanner catalog`, `SQL_MIGRATE_ON_START`), but Spanner has no lock of its
   own: they hold `migrateLock` of `@leyyo/migrate`, the lock `migrate:spanner/<name>` in the lock
   store of `@leyyo/lock`. An application whose Spanner connections have migrations attaches one at
-  start, before they run: `locks.use(recordsLockStore({ store: 'main' }))` of
-  `@leyyo/lock-records`, or `cacheLockStore` of `@leyyo/lock-cache` on Redis; a test uses
-  `memoryLockStore()` of `@leyyo/lock-testing`. Without one the run stops before any step with the
+  start, before they run: `LockRecords.create().configure({ store: 'main' }).attach()` of
+  `@leyyo/lock-records`, or `LockCache` of `@leyyo/lock-cache` on Redis; a test uses
+  `locks.attachMemory()` of `@leyyo/lock`. Without one the run stops before any step with the
   developer error `leyyo.migrate.no-lock-store`. There is no `leyyo_migrations_lease` table any
   more; one left from an earlier release can be dropped.
 

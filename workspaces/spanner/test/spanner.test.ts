@@ -27,7 +27,6 @@ import { NewsqlQuotaError } from '@leyyo/newsql';
 import { sqlSuite } from '@leyyo/sql-testing';
 import { gcpCredentials } from '@leyyo/cloud-gcp';
 import { locks } from '@leyyo/lock';
-import { memoryLockStore } from '@leyyo/lock-testing';
 import {
   NEWSQL_SPANNER_CONFIG,
   NewsqlSpanner,
@@ -771,7 +770,7 @@ describe.skipIf(emulator === undefined)('migrations', () => {
   test('[newsql-t70] Spanner: the lock of @leyyo/lock, schema changes outside transactions; files and steps in code run once (one run on the emulator)', async () => {
     // Spanner has no lock of its own: its migrations hold migrateLock of @leyyo/migrate, in the
     // lock store the application attaches.
-    locks.use(memoryLockStore());
+    locks.attachMemory();
     const db = NewsqlSpanner.create(`migrate-${String(Date.now())}`)
       .configure({ projectId: PROJECT, instance: INSTANCE, database: DATABASE })
       .attach();

@@ -98,7 +98,7 @@ NewsqlSpanner.create('catalog')
 - The migrations and seeds of `@leyyo/sql-migrate` that run at start open only the connections
   they have steps for (see "When a connection opens" of `@leyyo/sql`). CockroachDB, YugabyteDB
   and TiDB lock them in the database; Spanner has no lock of its own, so an application with
-  Spanner migrations attaches a lock store of `@leyyo/lock` at start (`locks.use(...)`, see
+  Spanner migrations attaches a lock store of `@leyyo/lock` at start (`LockRecords`, `LockCache` or `locks.attach`, see
   `@leyyo/newsql-spanner`), or the run stops with `leyyo.migrate.no-lock-store`.
 
 ## Hooks

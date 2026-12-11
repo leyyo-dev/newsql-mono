@@ -29,7 +29,7 @@ export interface MigrateCheckDialect {
  * file of two statements (a `;` inside a quoted name) and a step in code run once by version,
  * though two runs start at once (one where `oneRun` says why); a file changed after it ran stops the next run. `db` is open, its
  * name unique; the history is dropped before and after. A database without a lock of its own
- * (Spanner) needs a lock store of `@leyyo/lock` attached by the caller (`locks.use(...)`).
+ * (Spanner) needs a lock store of `@leyyo/lock` attached by the caller (`LockRecords`, `LockCache` or `locks.attach`).
  */
 export async function migrateCheck(db: SqlBase, dialect: MigrateCheckDialect): Promise<void> {
   const appDir = mkdtempSync(join(tmpdir(), 'leyyo-newsql-migrate-'));
