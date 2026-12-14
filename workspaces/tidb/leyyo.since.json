@@ -1,0 +1,4 @@
+{
+  "leyyo.newsql.tidb.NewsqlTidbConfig": "2.0.0",
+  "leyyo.newsql.tidb.NewsqlTidbConfig.killTimeoutMs": "2.0.0"
+}
