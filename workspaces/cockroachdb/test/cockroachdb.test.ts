@@ -196,6 +196,8 @@ describe('config', () => {
   });
 
   test('[newsql-t122] the config has no aliases and never falls back to SQL_POSTGRES_*, which name another server', () => {
+    // A run against a real server loaded its keys before; only the given source counts here.
+    config.$testReset();
     config.load({
       sources: [
         testTool.source({

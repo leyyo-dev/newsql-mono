@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/newsql-cockroachdb",
-  "version": "2.0.20",
+  "version": "2.0.21",
   "description": "The CockroachDB driver of the Leyyo SQL base, on the pg of @leyyo/sql-postgres",
   "keywords": [
     "leyyo",
@@ -64,14 +64,14 @@
   },
   "peerDependencies": {
     "@leyyo/core": "^2.0.144",
-    "@leyyo/sql": "^2.0.44",
+    "@leyyo/sql": "^2.0.46",
     "@leyyo/sql-postgres": "^2.0.34",
     "@leyyo/newsql": "^2.0.21",
     "@leyyo/sql-knex": "^2.0.18"
   },
   "devDependencies": {
     "@leyyo/core": "^2.0.144",
-    "@leyyo/sql": "^2.0.44",
+    "@leyyo/sql": "^2.0.46",
     "@leyyo/sql-postgres": "^2.0.34",
     "@leyyo/newsql": "*",
     "@leyyo/sql-knex": "^2.0.23"

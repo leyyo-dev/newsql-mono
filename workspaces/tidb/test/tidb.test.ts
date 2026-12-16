@@ -189,6 +189,8 @@ describe('config', () => {
   });
 
   test('[newsql-t124] the config has no aliases and never falls back to SQL_MYSQL_*, which name another server', () => {
+    // A run against a real server loaded NEWSQL_TIDB_* before; only the given source counts here.
+    config.$testReset();
     config.load({
       sources: [
         testTool.source({

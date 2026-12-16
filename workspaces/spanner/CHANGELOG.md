@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.30 (2026-12-16)
+
+Spanner refuses savepoints (sql-11); config tests reset the config of a real-server run
+
 ## 2.0.29 (2026-12-16)
 
 Mapped errors carry connection and driver (dsr.10.4); CockroachDB 40003 and YugabyteDB's unknown outcomes are isAmbiguous (newsql-7)

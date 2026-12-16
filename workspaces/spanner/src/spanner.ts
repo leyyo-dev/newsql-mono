@@ -472,6 +472,18 @@ export class NewsqlSpanner
     return super.mapError(e, op);
   }
 
+  /**
+   * Spanner has no savepoints: `savepoint(...)` and `@Transactional({ propagation: 'nested' })`
+   * inside a transaction are refused.
+   * @throws {DeveloperError} `leyyo.sql.unsupported-transaction`.
+   */
+  protected override savepointSql(): never {
+    throw this.unsupported(
+      'savepoints',
+      "run the part that may fail in a transaction of its own (propagation 'requires-new'), or check before writing",
+    );
+  }
+
   protected errorClassOf(e: unknown): SqlErrorClass | undefined {
     if (typeof e === 'object' && e !== null && this._workErrors.has(e)) {
       return undefined;

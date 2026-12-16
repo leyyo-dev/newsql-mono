@@ -94,6 +94,7 @@ describe.skipIf(emulator === undefined)('Spanner emulator', () => {
       // sql-t31 passes a null name: the driver sends it as a STRING NULL.
       params: (id, name) => ({ id, name }),
       readOnly: 'refuses-writes',
+      hasSavepoints: false,
     },
   });
 });
