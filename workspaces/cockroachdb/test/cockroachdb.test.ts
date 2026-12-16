@@ -46,8 +46,11 @@ describe.skipIf(!isSet)('CockroachDB server', () => {
 
   sqlSuite(2, {
     // The suite names its connections; the values come from the loaded config.
-    attach: (name) =>
-      NewsqlCockroachdb.create(name).configure(config.get(NewsqlCockroachdbConfig)).attach(),
+    attach: (name, uniques) =>
+      NewsqlCockroachdb.create(name)
+        .configure(config.get(NewsqlCockroachdbConfig))
+        .uniques(uniques ?? {})
+        .attach(),
     dialect: {
       create: (t) => `CREATE TABLE ${t} (id INT8 PRIMARY KEY, name STRING NOT NULL UNIQUE)`,
       drop: (t) => `DROP TABLE ${t}`,
@@ -56,6 +59,9 @@ describe.skipIf(!isSet)('CockroachDB server', () => {
       rename: (t) => `UPDATE ${t} SET name = $2 WHERE id = $1`,
       params: (id, name) => [id, name],
       readOnly: 'refuses-writes',
+      fields: 'reported',
+      // CockroachDB names only the constraint of a taken value, never its table.
+      namesTable: false,
     },
   });
 });

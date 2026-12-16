@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.24 (2026-12-16)
+
+sql-t283 on TiDB, CockroachDB and YugabyteDB (newsql-106)
+
 ## 2.0.23 (2026-12-16)
 
 Spanner refuses savepoints (sql-11); config tests reset the config of a real-server run

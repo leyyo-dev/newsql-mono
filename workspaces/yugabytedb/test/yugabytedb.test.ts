@@ -46,8 +46,11 @@ describe.skipIf(!isSet)('YugabyteDB server', () => {
 
   sqlSuite(2, {
     // The suite names its connections; the values come from the loaded config.
-    attach: (name) =>
-      NewsqlYugabytedb.create(name).configure(config.get(NewsqlYugabytedbConfig)).attach(),
+    attach: (name, uniques) =>
+      NewsqlYugabytedb.create(name)
+        .configure(config.get(NewsqlYugabytedbConfig))
+        .uniques(uniques ?? {})
+        .attach(),
     dialect: {
       create: (t) => `CREATE TABLE ${t} (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)`,
       drop: (t) => `DROP TABLE ${t}`,
@@ -56,6 +59,7 @@ describe.skipIf(!isSet)('YugabyteDB server', () => {
       rename: (t) => `UPDATE ${t} SET name = $2 WHERE id = $1`,
       params: (id, name) => [id, name],
       readOnly: 'refuses-writes',
+      fields: 'reported',
     },
   });
 });

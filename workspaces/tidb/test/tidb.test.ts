@@ -38,7 +38,11 @@ describe.skipIf(!isSet)('TiDB server', () => {
 
   sqlSuite(2, {
     // The suite names its connections; the values come from the loaded config.
-    attach: (name) => NewsqlTidb.create(name).configure(config.get(NewsqlTidbConfig)).attach(),
+    attach: (name, uniques) =>
+      NewsqlTidb.create(name)
+        .configure(config.get(NewsqlTidbConfig))
+        .uniques(uniques ?? {})
+        .attach(),
     dialect: {
       create: (t) =>
         `CREATE TABLE ${t} (id INT PRIMARY KEY, name VARCHAR(100) NOT NULL, UNIQUE KEY uq_name (name))`,
@@ -48,6 +52,7 @@ describe.skipIf(!isSet)('TiDB server', () => {
       rename: (t) => `UPDATE ${t} SET name = :name WHERE id = :id`,
       params: (id, name) => ({ id, name }),
       readOnly: 'refuses-writes',
+      fields: 'declared',
     },
   });
 });
