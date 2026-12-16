@@ -169,7 +169,7 @@ describe.skipIf(!isSet)('transactions', () => {
       let runs = 0;
       const work = (): Promise<never> => {
         runs++;
-        return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
+        return Promise.reject(new SqlDeadlockError({ connection: db.name, op: 'test' }));
       };
       const failed = await testTool.rejectionOf(db.transaction(work));
       assert.ok(failed instanceof SqlDeadlockError);

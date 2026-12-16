@@ -25,7 +25,7 @@ const CODES: Readonly<Record<string, SqlErrorClass>> = {
   // transaction"); the same class as in PostgreSQL, kept here to name it.
   '40001': SqlDeadlockError,
   // StatementCompletionUnknown: the connection broke while the statement ran, so it may or may
-  // not have been committed (an ambiguous result).
+  // not have been committed: `isAmbiguous` of the error (`ambiguousCodes`).
   '40003': SqlUnavailableError,
   // A node is draining or a range has no lease yet.
   '57P01': SqlUnavailableError,
@@ -79,6 +79,9 @@ export class NewsqlCockroachdb
   protected override open(options: NewsqlCockroachdbOptions): Promise<Pool> {
     return super.open(newsqlPorts.withDefault(options, this.$leyyo.library, DEFAULT_PORT));
   }
+
+  /** `40003` (StatementCompletionUnknown): the statement may have been committed anyway. */
+  protected override readonly ambiguousCodes: ReadonlySet<string> = new Set(['40003']);
 
   protected override errorClassOf(e: unknown): SqlErrorClass | undefined {
     const code =

@@ -119,9 +119,9 @@ None: the package reads no environment variable.
 
 The error classes the package defines.
 
-| Error              | Extends                        | Message                                                                          |
-| ------------------ | ------------------------------ | -------------------------------------------------------------------------------- |
-| `NewsqlQuotaError` | `SqlQuotaError` (`@leyyo/sql`) | NewSQL database {{database}} refused the statement: a limit was reached ({{op}}) |
+| Error              | Extends                        | Message                                                                            |
+| ------------------ | ------------------------------ | ---------------------------------------------------------------------------------- |
+| `NewsqlQuotaError` | `SqlQuotaError` (`@leyyo/sql`) | NewSQL database {{connection}} refused the statement: a limit was reached ({{op}}) |
 
 ## Developer error codes
 

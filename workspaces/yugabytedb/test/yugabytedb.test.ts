@@ -147,6 +147,17 @@ describe('error mapping', () => {
     }
   });
 
+  test('[newsql-t126] an outcome that is not known is marked ambiguous; a plain retry is not', () => {
+    const db = NewsqlYugabytedb.create().configure(SQL).attach();
+    for (const message of ['Commit outcome is ambiguous', 'Transaction expired: 1234']) {
+      assert.equal(db.mapError(pgError(message, 'XX000')).params['isAmbiguous'], true, message);
+    }
+    assert.equal(
+      'isAmbiguous' in db.mapError(pgError('Leader not ready to serve requests', 'XX000')).params,
+      false,
+    );
+  });
+
   test('[newsql-t95] a DocDB call that timed out is SqlTimeoutError, which leaves the connection up', () => {
     const db = NewsqlYugabytedb.create().configure(SQL).attach();
     for (const message of [
@@ -227,7 +238,7 @@ describe('transaction retries', () => {
     let runs = 0;
     const work = (): Promise<never> => {
       runs++;
-      return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
+      return Promise.reject(new SqlDeadlockError({ connection: db.name, op: 'test' }));
     };
     await assert.rejects(db.transaction(work), SqlDeadlockError);
     assert.equal(runs, 1);

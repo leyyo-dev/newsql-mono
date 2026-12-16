@@ -12,7 +12,7 @@ const texts = JSON.parse(
 
 describe('errors', () => {
   test('[newsql-t15] NewsqlQuotaError is a 429 that leaves the connection up', () => {
-    const error = new NewsqlQuotaError({ database: 'main', op: 'execute' });
+    const error = new NewsqlQuotaError({ connection: 'main', op: 'execute' });
     assert.ok(error instanceof TooManyRequestsError);
     assert.ok(!(error instanceof ServiceUnavailableError));
   });
@@ -25,7 +25,7 @@ describe('errors', () => {
   });
 
   test('[newsql-t17] NewsqlQuotaError is a SqlQuotaError of @leyyo/sql and keeps its own name', () => {
-    const error = new NewsqlQuotaError({ database: 'main', op: 'execute' });
+    const error = new NewsqlQuotaError({ connection: 'main', op: 'execute' });
     assert.ok(error instanceof SqlQuotaError);
     assert.ok(error instanceof TooManyRequestsError);
     assert.equal(error.name, 'NewsqlQuotaError');

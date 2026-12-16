@@ -116,7 +116,7 @@ export class NewsqlTidb extends SqlMysql implements NewsqlBase<Pool, NewsqlTidbO
    */
   override mapError(e: unknown, op = 'execute'): BaseError {
     if (!(e instanceof BaseError) && this._errnoOf(e) === TIKV_BUSY) {
-      return NewsqlQuotaError.from(e, { database: this.name, op });
+      return NewsqlQuotaError.from(e, { connection: this.name, driver: this.tech, op });
     }
     return super.mapError(e, op);
   }

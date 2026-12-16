@@ -242,7 +242,7 @@ describe('transactions', () => {
     let runs = 0;
     const work = (): Promise<never> => {
       runs++;
-      return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
+      return Promise.reject(new SqlDeadlockError({ connection: db.name, op: 'test' }));
     };
     await assert.rejects(db.transaction(work), SqlDeadlockError);
     assert.equal(runs, 1);
@@ -409,7 +409,7 @@ describe('transactions', () => {
         [
           'A timed-out schema change could not be stopped on the server',
           refused,
-          { database: 'cancels' },
+          { connection: 'cancels', driver: 'spanner' },
         ],
       ]);
       warn.mockClear();

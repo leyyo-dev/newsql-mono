@@ -96,6 +96,15 @@ export class NewsqlYugabytedb
     return super.open(newsqlPorts.withDefault(options, this.$leyyo.library, DEFAULT_PORT));
   }
 
+  /** A DocDB error whose result is unknown (an expired or timed-out write) may have been done. */
+  protected override isAmbiguous(e: unknown): boolean {
+    const isInternal = typeof e === 'object' && e !== null && 'code' in e && e.code === 'XX000';
+    return (
+      (isInternal && e instanceof Error && AMBIGUOUS_MESSAGES.some((i) => i.test(e.message))) ||
+      super.isAmbiguous(e)
+    );
+  }
+
   protected override errorClassOf(e: unknown): SqlErrorClass | undefined {
     const isInternal = typeof e === 'object' && e !== null && 'code' in e && e.code === 'XX000';
     if (isInternal && e instanceof Error) {

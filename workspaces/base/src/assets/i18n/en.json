@@ -1,5 +1,5 @@
 {
   "leyyo.newsql.error": {
-    "NewsqlQuotaError": "NewSQL database {{database}} refused the statement: a limit was reached ({{op}})"
+    "NewsqlQuotaError": "NewSQL database {{connection}} refused the statement: a limit was reached ({{op}})"
   }
 }

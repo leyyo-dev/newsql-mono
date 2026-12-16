@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.29 (2026-12-16)
+
+Mapped errors carry connection and driver (dsr.10.4); CockroachDB 40003 and YugabyteDB's unknown outcomes are isAmbiguous (newsql-7)
+
 ## 2.0.28 (2026-12-14)
 
 Mark the Node.js-only packages: the node-only keyword and the runtime line of the README (key.1.8)

@@ -408,7 +408,8 @@ export class NewsqlSpanner
         'leyyo.sql.spanner.positional-params',
         'Spanner takes named parameters (@id, @name) as an object',
         {
-          database: this.name,
+          connection: this.name,
+          driver: this.tech,
           hint: 'Spanner binds parameters by name (@id in the SQL, id in the object); it has no positional ? or $1 parameters.',
           fix: "Name the parameters in the SQL and pass an object: execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name: 'Ada' }).",
         },
@@ -466,7 +467,7 @@ export class NewsqlSpanner
    */
   override mapError(e: unknown, op = 'execute'): BaseError {
     if (!(e instanceof BaseError) && this._grpcCodeOf(e) === RESOURCE_EXHAUSTED) {
-      return NewsqlQuotaError.from(e, { database: this.name, op });
+      return NewsqlQuotaError.from(e, { connection: this.name, driver: this.tech, op });
     }
     return super.mapError(e, op);
   }
@@ -529,7 +530,9 @@ export class NewsqlSpanner
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        reject(new SqlTimeoutError({ database: this.name, op: 'schema-change' }));
+        reject(
+          new SqlTimeoutError({ connection: this.name, driver: this.tech, op: 'schema-change' }),
+        );
         void this._cancel(operation);
       }, timeout);
     });
@@ -557,7 +560,13 @@ export class NewsqlSpanner
             cancelled,
             new Promise<never>((_, reject) => {
               timer = setTimeout(() => {
-                reject(new SqlTimeoutError({ database: this.name, op: 'cancel-schema-change' }));
+                reject(
+                  new SqlTimeoutError({
+                    connection: this.name,
+                    driver: this.tech,
+                    op: 'cancel-schema-change',
+                  }),
+                );
               }, limit);
             }),
           ]));
@@ -565,7 +574,8 @@ export class NewsqlSpanner
       const code = this._grpcCodeOf(e);
       if (code === undefined || !CANCEL_GONE.has(code)) {
         log.warn('A timed-out schema change could not be stopped on the server', e, {
-          database: this.name,
+          connection: this.name,
+          driver: this.tech,
         });
       }
     } finally {

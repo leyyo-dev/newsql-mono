@@ -10,6 +10,6 @@ import { FQN } from '../namespace.ts';
  * `53`, MySQL `1040`), so a caller that catches `SqlQuotaError` gets every NewSQL quota too.
  */
 @ErrorDef(FQN, {
-  message: 'NewSQL database {{database}} refused the statement: a limit was reached ({{op}})',
+  message: 'NewSQL database {{connection}} refused the statement: a limit was reached ({{op}})',
 })
 export class NewsqlQuotaError extends SqlQuotaError {}

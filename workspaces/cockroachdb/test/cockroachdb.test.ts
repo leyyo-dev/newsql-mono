@@ -111,6 +111,12 @@ describe('error mapping', () => {
     assert.ok(db.mapError(pgError({ code: 'ECONNREFUSED' })) instanceof SqlUnavailableError);
   });
 
+  test('[newsql-t125] 40003 (completion unknown) is marked ambiguous; another unavailable code is not', () => {
+    const db = NewsqlCockroachdb.create().configure(SQL).attach();
+    assert.equal(db.mapError(pgError({ code: '40003' })).params['isAmbiguous'], true);
+    assert.equal('isAmbiguous' in db.mapError(pgError({ code: '58C01' })).params, false);
+  });
+
   test('[newsql-t28] a limit of the server (SQLSTATE class 53) is SqlQuotaError (429), which leaves the connection up', () => {
     const db = NewsqlCockroachdb.create().configure(SQL).attach();
     // too_many_connections (server.max_connections_per_gateway), out_of_memory, disk_full
@@ -174,7 +180,7 @@ describe('transaction retries', () => {
     let runs = 0;
     const work = (): Promise<never> => {
       runs++;
-      return Promise.reject(new SqlDeadlockError({ database: db.name, op: 'test' }));
+      return Promise.reject(new SqlDeadlockError({ connection: db.name, op: 'test' }));
     };
     await assert.rejects(db.transaction(work), SqlDeadlockError);
     assert.equal(runs, 1);
