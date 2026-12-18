@@ -48,6 +48,12 @@ const UNAVAILABLE_MESSAGES = [/leader not ready/i, /not the leader/i, /network e
  */
 const TIMEOUT_MESSAGES = [/timed out/i];
 
+/**
+ * Where YSQL names the constraint of a failed integrity rule in its message: YugabyteDB sends no
+ * `constraint`, `table` or `detail` field with it, unlike PostgreSQL.
+ */
+const CONSTRAINT_MESSAGE = /violates (?:unique|foreign key|check|exclusion) constraint "([^"]+)"/i;
+
 /** The setup of `NewsqlYugabytedb`: `.configure(...)`, `.native(...)`, `.attach()`. */
 export class NewsqlYugabytedbSetup extends SqlPostgresSetup {
   /**
@@ -103,6 +109,19 @@ export class NewsqlYugabytedb
       (isInternal && e instanceof Error && AMBIGUOUS_MESSAGES.some((i) => i.test(e.message))) ||
       super.isAmbiguous(e)
     );
+  }
+
+  /**
+   * The constraint of a failed integrity rule: the `constraint` field of the error when it is
+   * there, else the name in its message, as YugabyteDB sends no field for it. Its table and the
+   * columns stay unknown (the error names neither); `.uniques(...)` declares the columns.
+   */
+  protected override constraintOf(e: unknown): string | undefined {
+    const given = super.constraintOf(e);
+    if (given !== undefined || !(e instanceof Error) || !this.isConstraintFailure(e)) {
+      return given;
+    }
+    return CONSTRAINT_MESSAGE.exec(e.message)?.[1];
   }
 
   protected override errorClassOf(e: unknown): SqlErrorClass | undefined {

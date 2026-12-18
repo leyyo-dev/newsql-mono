@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.32 (2026-12-18)
+
+newsql: Spanner PG dialect, emulatorHost, partitioned DML, mutations, stale reads (newsql-4); YugabyteDB constraint names (newsql-106)
+
 ## 2.0.31 (2026-12-18)
 
 newsql: Spanner part of newsql-106

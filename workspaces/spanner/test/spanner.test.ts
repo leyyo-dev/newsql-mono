@@ -565,6 +565,8 @@ describe('sealed fields', () => {
     testMatch.same(sealed, [
       'credentialsJson',
       'database',
+      'dialect',
+      'emulatorHost',
       'impersonateServiceAccount',
       'insecure',
       'instance',

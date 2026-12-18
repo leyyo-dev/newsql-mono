@@ -70,8 +70,8 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
   and TiDB by default take none.
 - The setups of the wire-protocol drivers extend the parent's setup and only narrow the type
   `.attach()` returns. A port given by the options or by `.native(...)` wins over the default.
-- Spanner's options (`projectId`, `instance`, `database`, `statementTimeoutMs`,
-  `schemaTimeoutMs`, `acquireTimeoutMs`) replace a host, a user and a password; the credentials are the client's.
+- Spanner's options (`projectId`, `instance`, `database`, `dialect`, `emulatorHost`,
+  `statementTimeoutMs`, `schemaTimeoutMs`, `acquireTimeoutMs`) replace a host, a user and a password; the credentials are the client's.
   `GOOGLE_CLOUD_PROJECT` is the alias of its project.
 - Every driver has default time limits (`dsr.10.3`), the ceilings of `SQL_TIMEOUT_DEFAULTS` of
   `@leyyo/sql`, and `0` turns one off: the wire-protocol drivers take connect (10 s), acquire
@@ -96,10 +96,30 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
 ## 5. Statements and errors
 
 - Parameters are written as the protocol writes them: `$1` for CockroachDB and YugabyteDB, `?` or
-  `:name` for TiDB, `@name` for Spanner (an object).
+  `:name` for TiDB, `@name` for Spanner (an object) and `$1` for a PostgreSQL-dialect Spanner
+  database (an array, sent as `p1`, `p2`, ...; `dialect: 'postgresql'`, 2026-12-18). The driver
+  does not ask the database for its dialect: `getDatabaseDialect` is an admin call the service
+  account of an application may not be allowed, so the option says it.
 - Spanner: a query runs in a single-use read-only transaction, a DML statement in a read-write
   transaction of its own (begun explicitly, so a failed statement is rolled back and its locks are
   released at once), a schema change through `updateSchema`.
+- Spanner's own writes and reads (2026-12-18), methods of `NewsqlSpanner` beside the `SqlBase`
+  ones: `updatePartitioned` (partitioned DML), `mutate` (mutations in one read-write transaction),
+  `readStale` (a single-use read at a staleness) and `readSnapshot` (several reads at one
+  timestamp; `maxStalenessMs` and `minReadTimestamp` are refused there, as Spanner takes them for a
+  single read only). They open the connection on first use and map errors like `execute`, but the
+  statement hooks and the statement log of `@leyyo/sql` see only `execute`, `stream` and `batch`.
+  `updatePartitioned` and `mutate` run outside every transaction, so inside one of this connection
+  they are refused (`leyyo.sql.unsupported-transaction`) instead of silently leaving it.
+- The emulator of one connection (`emulatorHost`, 2026-12-18) sets the client options the library
+  sets for `SPANNER_EMULATOR_HOST` (host, port, insecure credentials of `@grpc/grpc-js`, the copy
+  the library uses, loaded only then). The variable still wins when it is set: the library reads it
+  in its constructor for every client.
+- The constraint of a taken unique value (2026-12-18, newsql-106): CockroachDB names only the
+  constraint; YugabyteDB sends no `constraint`, `table` or `detail` field at all, so its driver
+  reads the constraint from the message (`violates unique constraint "x"`) and the fields come
+  from `.uniques(...)`. Looking the table and columns up in the catalog on every clash was left
+  out: a second query on the error path, which may run in an aborted transaction.
 - A transaction the database asks to retry is `SqlDeadlockError` (409, "retrying may help"):
   CockroachDB `40001`, YugabyteDB `40001` and its `XX000` DocDB conflicts, TiDB 9007, 8022, 8002,
   8027, 8028, Spanner `ABORTED`. A node, tablet, PD or TiKV that cannot answer is

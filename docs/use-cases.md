@@ -184,13 +184,58 @@ NewsqlSpanner.create('catalog').configure(NEWSQL_SPANNER_CONFIG).attach(); // op
 
 **newsql-u112** newsql-t108, newsql-t109, newsql-t110, newsql-t111, newsql-t113, newsql-t114
 
-## Spanner's other dialect and features (planned, todo [4])
+## Spanner's PostgreSQL dialect, its emulator per connection, and its own writes and reads (2026-12-18)
 
-Spanner's PostgreSQL dialect (`$1` parameters), the emulator without the environment variable,
-partitioned DML, mutations and stale reads are planned; until then they go through `native`, the
-`@google-cloud/spanner` client.
+**Situation.** Velo's catalog team created its Spanner database in the PostgreSQL dialect, so its
+statements are written with `$1`. Its tests run on the emulator next to other Google clients that
+must not be routed there, so the emulator belongs to one connection, not to the whole process.
+Its nightly job archives millions of old products, more than one transaction may change; its
+importer writes rows by the thousand; its storefront reads prices that may be a few seconds old,
+from the nearest replica, without locks.
 
-**newsql-u13**
+**In NestJS.** The Google client by hand: `p1`, `p2` names for `$1`, `$2`, `SPANNER_EMULATOR_HOST`
+for every client of the process (or `servicePath`, `port` and insecure credentials put together by
+hand), `runPartitionedUpdate`, `table(...).insert(...)` and `run(query, { exactStaleness })` beside
+the ORM, with the errors as raw gRPC codes.
+
+**What Leyyo offers.**
+
+- `dialect: 'postgresql'` (`NEWSQL_SPANNER_DIALECT`): parameters as an array, `$1`, `$2`, typed
+  nulls and the PostgreSQL types (`pgNumeric`, `pgJsonb`, `pgOid`) through `NewsqlSpannerParam`.
+  The shared SQL suite runs on a PostgreSQL-dialect database too.
+- `emulatorHost` (`NEWSQL_SPANNER_EMULATOR_HOST`): one connection on the emulator, plain gRPC and
+  no login, checked by the transport policy like the variable (loopback only without a reason).
+- `updatePartitioned(sql, params)`: partitioned DML, refused inside a transaction.
+- `mutate([{ kind: 'insert' | 'update' | 'upsert' | 'replace', table, rows }, { kind: 'delete', table, keys }])`:
+  all in one transaction, all or none.
+- `readStale(sql, params, { exactStalenessMs | maxStalenessMs | readTimestamp | minReadTimestamp })`
+  and `readSnapshot(work, staleness?)`: stale reads, one or several at one timestamp.
+
+```ts
+const catalog = NewsqlSpanner.create('catalog')
+  .configure({ projectId, instance, database, dialect: 'postgresql' })
+  .attach();
+await catalog.execute('UPDATE products SET price = $2 WHERE id = $1', [7, '12.50']);
+await catalog.updatePartitioned("UPDATE products SET status = 'archived' WHERE updated_at < $1", [
+  cutoff,
+]);
+await catalog.mutate([{ kind: 'upsert', table: 'products', rows }]);
+const { rows: prices } = await catalog.readStale('SELECT id, price FROM products', undefined, {
+  maxStalenessMs: 10_000,
+});
+```
+
+**What it brings.**
+
+- Both dialects of Spanner through one driver; the statements stay as the database writes them.
+- A test or a local run points one connection at the emulator, the others stay on Google.
+- Large clean-ups, bulk writes and cheap reads without leaving the driver: the same errors
+  (`SqlDuplicateError` for a taken key of an `insert`), the same open-on-first-use and the same
+  timeouts. These calls do not go through the statement hooks and the statement log, which see
+  `execute`, `stream` and `batch` only.
+
+**newsql-u13** newsql-t130, newsql-t131, newsql-t132, newsql-t133, newsql-t134, newsql-t135,
+newsql-t136, newsql-t137, newsql-t138
 
 ## A unique index and its clash on Spanner (2026-12-18)
 

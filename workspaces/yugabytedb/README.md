@@ -97,6 +97,11 @@ const reports = NewsqlYugabytedb.create('reports')
   gives up on a statement that keeps running. A stream reads through a cursor, each `FETCH`
   bounded the same way, and a stream broken off rolls its transaction back. `0` leaves the
   statement without a limit.
+- A taken unique value is `SqlDuplicateError` with its constraint as `constraint`, read from the
+  message: YugabyteDB, unlike PostgreSQL, sends no `constraint`, `table` or `detail` field with it
+  (newsql-t142). So its `table` stays unknown and its fields come only from `.uniques(...)`:
+  `.uniques({ users_email_key: ['email'] })` (sql-t283, run on `ly-yugabyte` 2026-12-18). The
+  same for a foreign key, check or exclusion constraint.
 - Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`. One host per connection;
   YugabyteDB's smart driver (load balancing over the nodes) is not used.
 - `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs once by default (newsql-t99); `retries` of its options runs the work again that many times after a `SqlDeadlockError`, so give it only for work that is safe to run twice (idempotent: no calls, mails or other side effects outside the database).

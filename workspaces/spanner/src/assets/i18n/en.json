@@ -11,6 +11,20 @@
     "date": "DATE",
     "timestamp": "TIMESTAMP",
     "uuid": "UUID",
-    "interval": "INTERVAL"
+    "interval": "INTERVAL",
+    "pgNumeric": "numeric (PostgreSQL)",
+    "pgJsonb": "jsonb (PostgreSQL)",
+    "pgOid": "oid (PostgreSQL)"
+  },
+  "leyyo.newsql.spanner.NewsqlSpannerDialect": {
+    "google-sql": "GoogleSQL",
+    "postgresql": "PostgreSQL"
+  },
+  "leyyo.newsql.spanner.NewsqlSpannerMutationKind": {
+    "insert": "Insert",
+    "update": "Update",
+    "upsert": "Upsert",
+    "replace": "Replace",
+    "delete": "Delete"
   }
 }

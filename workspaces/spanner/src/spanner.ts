@@ -1,4 +1,4 @@
-import { BaseError, DeveloperError, logger, transportPolicy } from '@leyyo/core';
+import { BaseError, connections, DeveloperError, logger, transportPolicy } from '@leyyo/core';
 import { NewsqlQuotaError, type NewsqlBase } from '@leyyo/newsql';
 import {
   SqlAuthenticationError,
@@ -19,10 +19,17 @@ import {
   type SqlTransaction,
   type SqlTransactionOptions,
 } from '@leyyo/sql';
-import type { Database, Spanner, SpannerOptions } from '@google-cloud/spanner';
+import type { Database, Snapshot, Spanner, SpannerOptions } from '@google-cloud/spanner';
 import { gcpCredentials } from '@leyyo/cloud-gcp';
 import { NewsqlSpannerConfig, type NewsqlSpannerOptions } from './config/spanner.config.ts';
+import type { NewsqlSpannerDialect } from './newsql-spanner-dialect.ts';
+import { NewsqlSpannerMutationKindItems } from './newsql-spanner-mutation-kind.ts';
 import { NewsqlSpannerParam, type NewsqlSpannerType } from './param.ts';
+import type {
+  NewsqlSpannerMutation,
+  NewsqlSpannerSnapshot,
+  NewsqlSpannerStaleness,
+} from './types.ts';
 
 const log = logger.named('leyyo.newsql.NewsqlSpanner');
 
@@ -104,14 +111,32 @@ const CONSTRAINT_NAMES = [
   /check constraint `([^`]+)`/i,
 ];
 
+/** The read bounds of the library, as `getSnapshot` and a single-use `run` take them. */
+interface TimestampBounds {
+  exactStaleness?: number;
+  maxStaleness?: number;
+  readTimestamp?: { seconds: number; nanos: number };
+  minReadTimestamp?: { seconds: number; nanos: number };
+}
+
+/** The statement of the library: SQL, values, types, JSON rows and the call options. */
+interface SpannerStatement {
+  sql: string;
+  params?: Record<string, unknown>;
+  types?: Record<string, NewsqlSpannerType>;
+  json: true;
+  gaxOptions?: { timeout: number };
+}
+
 /** Messages of the auth library when it finds no credentials. */
 const CREDENTIAL_MESSAGES = [/default credentials/i, /unable to detect a project id/i];
 
 /**
- * A Google Cloud Spanner database (GoogleSQL dialect) through `@google-cloud/spanner`:
+ * A Google Cloud Spanner database (GoogleSQL or PostgreSQL dialect) through `@google-cloud/spanner`:
  * `NewsqlSpanner.create().configure(NEWSQL_SPANNER_CONFIG).attach()` reads `NEWSQL_SPANNER_*`,
  * `.configure({ projectId, instance, database })` takes the options. Parameters
- * are named, `@id`, `@name` (an object), and sent with their types: the library's inference for a
+ * are named, `@id`, `@name` (an object), in the GoogleSQL dialect, numbered, `$1` (an array), in
+ * the PostgreSQL one (`dialect: 'postgresql'`), and sent with their types: the library's inference for a
  * value, STRING for a null, the given type for a `NewsqlSpannerParam`. A query runs in a single-use read-only transaction, a
  * DML statement in a read-write transaction of its own, and a schema change (`CREATE`, `ALTER`,
  * `DROP`, ...) through `updateSchema`, awaited until it is done; its statements separated by `;`
@@ -141,6 +166,7 @@ export class NewsqlSpanner
   private _schemaTimeoutMs: number | undefined;
   private _cancelTimeoutMs: number | undefined = CANCEL_TIMEOUT_MS;
   private _spanner: Spanner | undefined;
+  private _dialect: NewsqlSpannerDialect = 'google-sql';
 
   /** The setup of a Spanner database. */
   static create(name?: string): NewsqlSpannerSetup {
@@ -175,14 +201,18 @@ export class NewsqlSpanner
 
   /**
    * Reports the connection to the transport policy of `@leyyo/core` (common-1660). The emulator
-   * (`SPANNER_EMULATOR_HOST`, read by the library) speaks plain gRPC: on loopback it goes as it is,
+   * (`SPANNER_EMULATOR_HOST`, read by the library, or `emulatorHost`) speaks plain gRPC: on loopback it goes as it is,
    * elsewhere only with an exception (`insecure`). `sslCreds` of `.native(...)` that are not secure
    * (`grpc.credentials.createInsecure()`) are plain too. Otherwise the library speaks TLS to
    * Google, verified, and nothing is reported.
-   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`,
+   * `leyyo.sql.spanner.emulator-host` for an `emulatorHost` that is not `host:port`.
    */
   private _checkTransport(options: NewsqlSpannerOptions): void {
-    const emulator = process.env['SPANNER_EMULATOR_HOST'];
+    const emulator = this._emulatorOf(options);
+    if (emulator !== undefined && emulator === options.emulatorHost) {
+      this._addressOf(emulator);
+    }
     const creds = this._library.sslCreds as { _isSecure?: () => boolean } | undefined;
     const isPlainCreds = typeof creds?._isSecure === 'function' && !creds._isSecure();
     if ((emulator === undefined || emulator === '') && !isPlainCreds) {
@@ -200,7 +230,7 @@ export class NewsqlSpanner
       hasCredentials: emulator === undefined || emulator === '',
       insecure: options.insecure,
       setting:
-        'SPANNER_EMULATOR_HOST (loopback only), the sslCreds of .native(...), or NEWSQL_SPANNER_INSECURE_REASON',
+        'SPANNER_EMULATOR_HOST or emulatorHost (loopback only), the sslCreds of .native(...), or NEWSQL_SPANNER_INSECURE_REASON',
     });
   }
 
@@ -210,7 +240,7 @@ export class NewsqlSpanner
    * never loads the library. The login is the one of `.native(...)` (`authClient`,
    * `credentials`, `keyFilename`) when it gives one, else the credentials of `@leyyo/cloud-gcp`
    * when the options name a source, else Application Default Credentials; never one on the
-   * emulator (`SPANNER_EMULATOR_HOST`).
+   * emulator (`SPANNER_EMULATOR_HOST`, `emulatorHost`).
    * @throws {DeveloperError} `leyyo.cloud.gcp.invalid-credentials` when `credentialsJson` is not a
    * JSON object.
    */
@@ -225,7 +255,9 @@ export class NewsqlSpanner
     const hasOwnLogin = LOGIN_KEYS.some(
       (i) => (this._library as Record<string, unknown>)[i] !== undefined,
     );
-    const isEmulator = process.env['SPANNER_EMULATOR_HOST'] !== undefined;
+    this._dialect = options.dialect ?? 'google-sql';
+    const emulatorHost = this._emulatorOf(options);
+    const isEmulator = emulatorHost !== undefined;
     const login =
       hasOwnLogin || isEmulator || !gcpCredentials.hasSource(options)
         ? {}
@@ -241,6 +273,10 @@ export class NewsqlSpanner
     const spanner = new Spanner({
       ...this._library,
       ...login,
+      // The library reads SPANNER_EMULATOR_HOST itself; `emulatorHost` is set the way it sets it.
+      ...(isEmulator && emulatorHost === options.emulatorHost
+        ? await this._emulatorOptionsOf(emulatorHost)
+        : {}),
       ...(options.projectId === undefined ? {} : { projectId: options.projectId }),
     });
     const database = spanner
@@ -393,19 +429,20 @@ export class NewsqlSpanner
    * A statement of Spanner: the SQL, its named parameters with their types, JSON rows and the
    * timeout. The library infers the type of a value; a null or undefined value (sent as NULL) and
    * an array of nothing but nulls have none, so they are sent as STRING (an ARRAY<STRING>) unless
-   * the value is a `NewsqlSpannerParam`, whose type is sent as it is.
-   * @throws {DeveloperError} `leyyo.sql.spanner.positional-params` for an array of parameters.
+   * the value is a `NewsqlSpannerParam`, whose type is sent as it is. In the PostgreSQL dialect an
+   * array of parameters is `$1`, `$2`, ..., which the library names `p1`, `p2`, ...
+   * @throws {DeveloperError} `leyyo.sql.spanner.positional-params` for an array of parameters in
+   * the GoogleSQL dialect.
    */
-  private _statementOf(
-    sql: string,
-    params?: SqlParams,
-  ): {
-    sql: string;
-    params?: Record<string, unknown>;
-    types?: Record<string, NewsqlSpannerType>;
-    json: true;
-    gaxOptions?: { timeout: number };
-  } {
+  private _statementOf(sql: string, params?: SqlParams): SpannerStatement {
+    if (Array.isArray(params) && this._dialect === 'postgresql') {
+      return this._statementOf(
+        sql,
+        Object.fromEntries(
+          (params as readonly unknown[]).map((v, index) => [`p${String(index + 1)}`, v]),
+        ),
+      );
+    }
     if (Array.isArray(params)) {
       throw new DeveloperError(
         'leyyo.sql.spanner.positional-params',
@@ -413,8 +450,8 @@ export class NewsqlSpanner
         {
           connection: this.name,
           driver: this.tech,
-          hint: 'Spanner binds parameters by name (@id in the SQL, id in the object); it has no positional ? or $1 parameters.',
-          fix: "Name the parameters in the SQL and pass an object: execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name: 'Ada' }).",
+          hint: 'A GoogleSQL database of Spanner binds parameters by name (@id in the SQL, id in the object); it has no positional ? or $1 parameters. Only a PostgreSQL-dialect database takes $1.',
+          fix: "Name the parameters in the SQL and pass an object: execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name: 'Ada' }); for a PostgreSQL-dialect database set dialect: 'postgresql'.",
         },
       );
     }
@@ -462,6 +499,276 @@ export class NewsqlSpanner
         throw e;
       }
     }, options);
+  }
+
+  /**
+   * Runs a DML statement as partitioned DML (`runPartitionedUpdate`): Spanner splits it over the
+   * partitions of the table and runs each part in a transaction of its own, so it may change more
+   * rows than one transaction can, and never holds the whole table locked. It is not atomic: a
+   * failure leaves the parts that ran done, and a part may run more than once, so the statement
+   * must be idempotent (`UPDATE ... SET status = 'archived' WHERE ...`, `DELETE ... WHERE ...`) and
+   * may not read another table. The answer is the lower bound of the rows it changed. The statement
+   * timeout bounds it as a whole.
+   * @throws {DeveloperError} `leyyo.sql.unsupported-transaction` inside a transaction of this
+   * connection: partitioned DML runs outside every transaction.
+   * @throws {SqlUnavailableError} when the connection is not open, and the other error classes,
+   * mapped from the library's error.
+   */
+  async updatePartitioned(sql: string, params?: SqlParams): Promise<number> {
+    this._refuseInTransaction(
+      'partitioned DML in a transaction',
+      'run updatePartitioned outside the transaction, or execute the statement in it',
+    );
+    return this._withNative('update-partitioned', async (native) => {
+      const [count] = await native.runPartitionedUpdate(this._statementOf(sql, params));
+      return count;
+    });
+  }
+
+  /**
+   * Applies mutations (`insert`, `update`, `upsert`, `replace`, `delete` of rows by their columns,
+   * without SQL) in one read-write transaction of their own: all of them or none. Mutations are
+   * Spanner's cheapest writes, sent with the commit, with no statement to parse; their rows are
+   * written as given (a column left out of an `update` or `upsert` keeps its value). Spanner
+   * aborting the transaction for a conflict is retried by the library within the statement timeout,
+   * which is safe: nothing of it is applied before the commit.
+   * @throws {DeveloperError} `leyyo.sql.unsupported-transaction` inside a transaction of this
+   * connection, `leyyo.sql.spanner.mutation-kind` for a kind that is not a
+   * `NewsqlSpannerMutationKind`.
+   * @throws {SqlUnavailableError} when the connection is not open, and the other error classes
+   * (`SqlDuplicateError` for an `insert` of a taken key, `SqlQueryError` for an `update` of a missing
+   * row), mapped from the library's error.
+   */
+  async mutate(mutations: readonly NewsqlSpannerMutation[]): Promise<void> {
+    this._refuseInTransaction(
+      'mutations in a transaction',
+      'apply the mutations outside the transaction, or write them with INSERT, UPDATE or DELETE in it',
+    );
+    for (const mutation of mutations) {
+      if (!(NewsqlSpannerMutationKindItems as readonly unknown[]).includes(mutation.kind)) {
+        throw new DeveloperError(
+          'leyyo.sql.spanner.mutation-kind',
+          'The kind of a Spanner mutation is not one of NewsqlSpannerMutationKind',
+          {
+            connection: this.name,
+            kind: mutation.kind,
+            hint: `A mutation is one of ${NewsqlSpannerMutationKindItems.join(', ')}.`,
+            fix: "Give a known kind: { kind: 'upsert', table: 'users', rows: [{ id: 7, name: 'Ada' }] } or { kind: 'delete', table: 'users', keys: [7] }.",
+          },
+        );
+      }
+    }
+    if (mutations.length === 0) {
+      return;
+    }
+    const timeout = this._timeoutMs;
+    await this._withNative('mutate', (native) =>
+      native.runTransactionAsync(timeout === undefined ? {} : { timeout }, async (tx) => {
+        for (const mutation of mutations) {
+          if (mutation.kind === 'delete') {
+            tx.deleteRows(mutation.table, [...mutation.keys] as Parameters<
+              typeof tx.deleteRows
+            >[1]);
+          } else {
+            tx[mutation.kind](mutation.table, [...mutation.rows]);
+          }
+        }
+        await tx.commit(this._gax());
+      }),
+    );
+  }
+
+  /**
+   * Runs a query as a stale read: a single-use read-only transaction at the timestamp the
+   * staleness gives, served by the nearest replica without a lock. `maxStalenessMs` and
+   * `minReadTimestamp` let Spanner pick the newest data the replica has. Inside a transaction of
+   * this connection it still reads outside it, at its own timestamp.
+   * @throws {SqlUnavailableError} when the connection is not open, and the other error classes,
+   * mapped from the library's error.
+   */
+  async readStale<R = Record<string, unknown>>(
+    sql: string,
+    params: SqlParams | undefined,
+    staleness: NewsqlSpannerStaleness,
+  ): Promise<SqlResult<R>> {
+    const bounds = this._boundsOf(staleness);
+    return this._withNative('read-stale', async (native) => {
+      const [rows] = await native.run(this._statementOf(sql, params), bounds);
+      return { rows: rows as R[], affected: 0 };
+    });
+  }
+
+  /**
+   * Runs `work` in a read-only snapshot: every read of it sees the database at one timestamp, the
+   * newest one (strong) without `staleness`, else exactly `exactStalenessMs` old or as of
+   * `readTimestamp`. The snapshot ends when the work ends.
+   * @throws {DeveloperError} `leyyo.sql.spanner.snapshot-staleness` for `maxStalenessMs` or
+   * `minReadTimestamp`, which Spanner takes for a single read only (`readStale`).
+   * @throws {SqlUnavailableError} when the connection is not open, and the other error classes,
+   * mapped from the library's error; an error of the work itself is thrown as it is.
+   */
+  async readSnapshot<T>(
+    work: (snapshot: NewsqlSpannerSnapshot) => Promise<T>,
+    staleness?: NewsqlSpannerStaleness,
+  ): Promise<T> {
+    if (
+      staleness !== undefined &&
+      ('maxStalenessMs' in staleness || 'minReadTimestamp' in staleness)
+    ) {
+      throw new DeveloperError(
+        'leyyo.sql.spanner.snapshot-staleness',
+        'A Spanner snapshot of several reads takes no maxStalenessMs or minReadTimestamp',
+        {
+          connection: this.name,
+          hint: 'Spanner picks the timestamp of a bounded staleness for one read only; a snapshot of several reads needs a fixed one.',
+          fix: 'Give the snapshot exactStalenessMs or readTimestamp, or read once with readStale(sql, params, { maxStalenessMs }).',
+        },
+      );
+    }
+    const bounds = staleness === undefined ? { strong: true } : this._boundsOf(staleness);
+    const snapshot = await this._withNative('read-snapshot', async (native) => {
+      const [opened] = await native.getSnapshot(bounds);
+      return opened;
+    });
+    try {
+      return await work(this._snapshotReader(snapshot));
+    } finally {
+      snapshot.end();
+    }
+  }
+
+  /** The reads of a snapshot of the library, with the errors mapped. */
+  private _snapshotReader(snapshot: Snapshot): NewsqlSpannerSnapshot {
+    return {
+      execute: async <R>(sql: string, params?: SqlParams): Promise<SqlResult<R>> => {
+        try {
+          const [rows] = await snapshot.run(this._statementOf(sql, params));
+          return { rows: rows as R[], affected: 0 };
+        } catch (e) {
+          throw this.mapError(e, 'read-snapshot');
+        }
+      },
+      stream: <R>(sql: string, params?: SqlParams): AsyncIterable<R> =>
+        this._mappedRows(this._rows<R>(() => snapshot.runStream(this._statementOf(sql, params)))),
+    };
+  }
+
+  /**
+   * The rows of a stream, its error mapped.
+   * @yields {R} Each row as it comes.
+   */
+  private async *_mappedRows<R>(rows: AsyncGenerator<R>): AsyncGenerator<R> {
+    try {
+      yield* rows;
+    } catch (e) {
+      throw this.mapError(e, 'read-snapshot');
+    }
+  }
+
+  /**
+   * Refuses work that Spanner runs outside every transaction when a transaction of this connection
+   * is open in the current scope: it would not be part of it.
+   * @throws {DeveloperError} `leyyo.sql.unsupported-transaction`.
+   */
+  private _refuseInTransaction(what: string, advice: string): void {
+    if (this.activeTransaction(this) !== undefined) {
+      throw this.unsupported(what, advice);
+    }
+  }
+
+  /**
+   * Runs `work` on the client: a connection left for its first use opens here, an optional one
+   * known to be down fails at once; the outcome is reported to the connection, and an error of the
+   * library is mapped.
+   * @throws {SqlUnavailableError} when the connection is not open.
+   */
+  private async _withNative<T>(op: string, work: (native: Database) => Promise<T>): Promise<T> {
+    const connection = connections.find('sql', this.name);
+    connection?.assertUp();
+    if (connection !== undefined && !this.isConnected) {
+      await connection.ensureOpen();
+    }
+    if (!this.isConnected) {
+      throw new SqlUnavailableError({ connection: this.name, driver: this.tech, op });
+    }
+    try {
+      const result = await work(this.native);
+      connection?.report();
+      return result;
+    } catch (e) {
+      const error = this.mapError(e, op);
+      connection?.report(error);
+      throw error;
+    }
+  }
+
+  /** The read bounds of the library for a staleness. */
+  private _boundsOf(staleness: NewsqlSpannerStaleness): TimestampBounds {
+    if ('exactStalenessMs' in staleness) {
+      return { exactStaleness: staleness.exactStalenessMs };
+    }
+    if ('maxStalenessMs' in staleness) {
+      return { maxStaleness: staleness.maxStalenessMs };
+    }
+    if ('readTimestamp' in staleness) {
+      return { readTimestamp: this._timestampOf(staleness.readTimestamp) };
+    }
+    return { minReadTimestamp: this._timestampOf(staleness.minReadTimestamp) };
+  }
+
+  /**
+   * A time as a protobuf timestamp, which the library takes as it is.
+   * @see RFC 3339
+   */
+  private _timestampOf(time: Date): { seconds: number; nanos: number } {
+    const ms = time.getTime();
+    const seconds = Math.floor(ms / 1000);
+    return { seconds, nanos: (ms - seconds * 1000) * 1_000_000 };
+  }
+
+  /**
+   * The emulator of the connection: `SPANNER_EMULATOR_HOST`, which the library reads for every
+   * client of the process, else `emulatorHost` of the options; `undefined` for none.
+   */
+  private _emulatorOf(options: NewsqlSpannerOptions): string | undefined {
+    const env = process.env['SPANNER_EMULATOR_HOST'];
+    if (env !== undefined && env !== '') {
+      return env;
+    }
+    return options.emulatorHost === undefined || options.emulatorHost === ''
+      ? undefined
+      : options.emulatorHost;
+  }
+
+  /**
+   * The host and the port of `emulatorHost`.
+   * @throws {DeveloperError} `leyyo.sql.spanner.emulator-host` when it is not `host:port`.
+   */
+  private _addressOf(emulatorHost: string): { servicePath: string; port: number } {
+    const found = /^([^:/\s]+|\[[0-9a-fA-F:]+\]):(\d{1,5})$/.exec(emulatorHost);
+    const port = Number(found?.[2]);
+    if (found === null || port < 1 || port > 65535) {
+      throw new DeveloperError(
+        'leyyo.sql.spanner.emulator-host',
+        'The emulatorHost of a Spanner connection is not host:port',
+        {
+          connection: this.name,
+          emulatorHost,
+          hint: 'The emulator is reached by plain gRPC at a host and a port, without a scheme.',
+          fix: "Give it as host:port: emulatorHost: 'localhost:9010' (NEWSQL_SPANNER_EMULATOR_HOST=localhost:9010).",
+        },
+      );
+    }
+    return { servicePath: String(found[1]).replace(/^\[|\]$/g, ''), port };
+  }
+
+  /**
+   * The client options of an emulator given in `emulatorHost`, as the library sets them for
+   * `SPANNER_EMULATOR_HOST`: its host and port, and plain gRPC (`@grpc/grpc-js`, loaded only here).
+   */
+  private async _emulatorOptionsOf(emulatorHost: string): Promise<SpannerOptions> {
+    const { credentials } = await import('@grpc/grpc-js');
+    return { ...this._addressOf(emulatorHost), sslCreds: credentials.createInsecure() };
   }
 
   /**

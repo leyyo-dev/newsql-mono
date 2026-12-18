@@ -44,7 +44,7 @@ Runtime: Node.js only (@google-cloud/spanner).
 
 The Google Cloud Spanner driver of `@leyyo/sql`, on `@google-cloud/spanner`. Applications import
 the library from `@leyyo/newsql-spanner/sdk` (`spanner`) and never install it themselves. The
-GoogleSQL dialect. `NewsqlSpanner` extends `SqlBase` and implements `NewsqlBase` of
+GoogleSQL dialect, and the PostgreSQL dialect with `dialect: 'postgresql'`. `NewsqlSpanner` extends `SqlBase` and implements `NewsqlBase` of
 `@leyyo/newsql`.
 
 The library is loaded when a connection opens, never when the driver is imported: importing
@@ -79,6 +79,8 @@ await main.execute('UPDATE users SET name = @name WHERE id = @id', { id: 7, name
 | `NEWSQL_SPANNER_IMPERSONATE_SERVICE_ACCOUNT`        | `impersonateServiceAccount` |
 | `NEWSQL_SPANNER_INSTANCE`                           | `instance`                  |
 | `NEWSQL_SPANNER_DATABASE`                           | `database`                  |
+| `NEWSQL_SPANNER_DIALECT`                            | `dialect`                   |
+| `NEWSQL_SPANNER_EMULATOR_HOST`                      | `emulatorHost`              |
 | `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`               | `statementTimeoutMs`        |
 | `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`                  | `schemaTimeoutMs`           |
 | `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`                 | `acquireTimeoutMs`          |
@@ -101,8 +103,13 @@ library before its first statement either.
   them Application Default Credentials, and none on the emulator (`SPANNER_EMULATOR_HOST`). A
   login of `.native(...)` (`authClient`, `credentials`, `keyFilename`) wins over them.
   `GOOGLE_CLOUD_PROJECT`, which the client reads too, is the alias of the project.
-- Parameters are named (`@id`, `@name`) and given as an object; an array is a `DeveloperError`.
-  Every parameter is sent with its type; see "Parameter types" below.
+- Parameters are named (`@id`, `@name`) and given as an object; an array is a `DeveloperError`
+  (`leyyo.sql.spanner.positional-params`). A PostgreSQL-dialect database (`dialect: 'postgresql'`,
+  `NEWSQL_SPANNER_DIALECT=postgresql`) takes numbered ones, `$1`, `$2`, given as an array (or as an
+  object of `p1`, `p2`, ..., the library's names for them, newsql-t130, newsql-t131). Spanner fixes
+  the dialect when the database is created; the driver does not ask for it, so a wrong `dialect`
+  shows as a `SqlQueryError` of the first statement. Every parameter is sent with its type; see
+  "Parameter types" below.
 - `execute` runs a query in a single-use read-only transaction, a DML statement (`INSERT`,
   `UPDATE`, `DELETE`, with `THEN RETURN` too) in a read-write transaction of its own, and a schema
   change (`CREATE`, `ALTER`, `DROP`, ...) through `updateSchema`, waiting until it is done.
@@ -127,7 +134,8 @@ library before its first statement either.
   work throws itself is never mapped by its gRPC code (an `ABORTED` of another Google client is not
   a conflict of the transaction, newsql-t47). `batch` is
   `batchUpdate`, `stream` is `runStream`.
-- `native` is the client's `Database`; mutations and stale reads go through it. It exists once the
+- `native` is the client's `Database`, for what the driver does not wrap (`batchWrite`, change
+  streams, partitioned reads, ...). It exists once the
   connection is open: before, it throws `leyyo.sql.not-open`.
 - Errors by gRPC status: `ALREADY_EXISTS` (a primary key or a unique index) is
   `SqlDuplicateError`, with the index as its `constraint` and, on Spanner itself, the table of
@@ -138,7 +146,12 @@ library before its first statement either.
   connection down), `DEADLINE_EXCEEDED` and `CANCELLED` are `SqlTimeoutError` (504),
   `RESOURCE_EXHAUSTED` is `NewsqlQuotaError` of `@leyyo/newsql` (429), missing or refused
   credentials are `SqlAuthenticationError`.
-- With `SPANNER_EMULATOR_HOST` set the client library itself connects to the emulator.
+- With `SPANNER_EMULATOR_HOST` set the client library itself connects to the emulator, for every
+  client of the process. `emulatorHost` (`host:port`, `NEWSQL_SPANNER_EMULATOR_HOST`) puts one
+  connection on the emulator without the variable: plain gRPC, no login, checked by the transport
+  policy the same way (newsql-t130, newsql-t132). The variable wins when both are set, as the
+  library reads it for every client. A value that is not `host:port` is the `DeveloperError`
+  `leyyo.sql.spanner.emulator-host` at attach (or when the config is read).
 - **Behaviour change (2026-12-02, common-1660):** the emulator speaks plain gRPC, so the
   connection reports it to the transport policy of `@leyyo/core` at attach (or when the config is
   read, at start): an emulator on loopback (`localhost:9010`) goes as it is; one off loopback is
@@ -157,6 +170,59 @@ library before its first statement either.
   `locks.attachMemory()` of `@leyyo/lock`. Without one the run stops before any step with the
   developer error `leyyo.migrate.no-lock-store`. There is no `leyyo_migrations_lease` table any
   more; one left from an earlier release can be dropped.
+
+## Partitioned DML, mutations and stale reads
+
+Methods of `NewsqlSpanner` beyond `@leyyo/sql`. Like `execute` they open the connection on first
+use and map errors to the classes of `@leyyo/sql`; the statement hooks and the statement log see
+only `execute`, `stream` and `batch`, not these.
+
+```ts
+// Partitioned DML: split over the table's partitions, each part in its own transaction.
+const archived = await main.updatePartitioned(
+  'UPDATE products SET status = @status WHERE updated_at < @cutoff',
+  { status: 'archived', cutoff },
+); // the lower bound of the changed rows
+
+// Mutations: rows by their columns, no SQL, all in one transaction.
+await main.mutate([
+  { kind: 'insert', table: 'users', rows: [{ id: 7, name: 'Ada' }] },
+  { kind: 'upsert', table: 'users', rows: [{ id: 8, name: 'Grace' }] },
+  { kind: 'delete', table: 'sessions', keys: [41, 42] }, // a composite key is an array: [[1, 'a']]
+]);
+
+// Stale reads: no lock, the nearest replica.
+const { rows } = await main.readStale('SELECT id, price FROM products', undefined, {
+  maxStalenessMs: 10_000,
+});
+const [orders, lines] = await main.readSnapshot(
+  async (snapshot) =>
+    Promise.all([
+      snapshot.execute('SELECT * FROM orders WHERE id = @id', { id }),
+      snapshot.execute('SELECT * FROM order_lines WHERE order_id = @id', { id }),
+    ]),
+  { exactStalenessMs: 15_000 },
+);
+```
+
+- `updatePartitioned(sql, params)` runs `runPartitionedUpdate` (newsql-t135). It is not atomic and
+  a part may run twice, so the statement must be idempotent and may not read another table; the
+  statement timeout bounds it as a whole (`0` turns it off for a long clean-up).
+- `mutate(mutations)` applies `NewsqlSpannerMutation`s of the kinds of `NewsqlSpannerMutationKind`:
+  `insert` (a taken key is `SqlDuplicateError`), `update` (the row must exist), `upsert`,
+  `replace` (the columns not given become NULL) and `delete` by key, in one read-write transaction:
+  all or none (newsql-t134). An unknown kind is the `DeveloperError`
+  `leyyo.sql.spanner.mutation-kind`; an empty list does nothing.
+- Inside a transaction of the connection (`transaction(...)`, `@Transactional`) both are refused
+  (`leyyo.sql.unsupported-transaction`): Spanner runs them outside every transaction, so they
+  would not be part of it.
+- `readStale(sql, params, staleness)` is a single-use read-only transaction at a
+  `NewsqlSpannerStaleness`: `{ exactStalenessMs }`, `{ maxStalenessMs }`, `{ readTimestamp }` or
+  `{ minReadTimestamp }` (newsql-t136). It reads outside an open transaction too.
+- `readSnapshot(work, staleness?)` gives the work a `NewsqlSpannerSnapshot` (`execute`, `stream`)
+  whose reads all see one timestamp: strong without `staleness`, else `exactStalenessMs` or
+  `readTimestamp`; `maxStalenessMs` and `minReadTimestamp` are for a single read only and are the
+  `DeveloperError` `leyyo.sql.spanner.snapshot-staleness` here (newsql-t137, newsql-t133).
 
 ## Parameter types
 
@@ -194,7 +260,9 @@ await main.execute('UPDATE users SET age = @age, tags = @tags, note = @note WHER
 ```
 
 A type is a `NewsqlSpannerTypeName`, the names of the library: `bool`, `int64`, `float32`,
-`float64`, `numeric`, `string`, `bytes`, `json`, `date`, `timestamp`, `uuid`, `interval`; or
+`float64`, `numeric`, `string`, `bytes`, `json`, `date`, `timestamp`, `uuid`, `interval`, and in
+the PostgreSQL dialect `pgNumeric`, `pgJsonb` and `pgOid` (a `numeric` comes back as the library's
+`PGNumeric`, its digits in `value`); or
 `{ type: 'array', child }` of one (Spanner has no arrays of arrays). `NewsqlSpannerParam` checks it
 and throws the `DeveloperError` `leyyo.sql.spanner.unknown-type` for any other. Its value is
 encoded as the library encodes it; a numeric or a big integer goes as a string or a wrapper of the
@@ -211,6 +279,8 @@ library. The same holds in a transaction, a batch and a stream.
 | `NEWSQL_SPANNER_IMPERSONATE_SERVICE_ACCOUNT` | text \| undefined    | (optional) |            |                        |
 | `NEWSQL_SPANNER_INSTANCE`                    | text                 | (required) |            |                        |
 | `NEWSQL_SPANNER_DATABASE`                    | text                 | (required) |            |                        |
+| `NEWSQL_SPANNER_DIALECT`                     | literal \| undefined | (optional) |            |                        |
+| `NEWSQL_SPANNER_EMULATOR_HOST`               | text \| undefined    | (optional) |            |                        |
 | `NEWSQL_SPANNER_STATEMENT_TIMEOUT_MS`        | integer \| undefined | (optional) |            |                        |
 | `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`           | integer \| undefined | (optional) |            |                        |
 | `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`          | integer \| undefined | (optional) |            |                        |
@@ -228,15 +298,20 @@ The package defines no error classes.
 
 The codes of the `DeveloperError`s the package throws: a mistake in the code or its setup, never a runtime failure.
 
-| Code                                  | Message                                                                                |
-| ------------------------------------- | -------------------------------------------------------------------------------------- |
-| `leyyo.sql.spanner.positional-params` | Spanner takes named parameters (@id, @name) as an object                               |
-| `leyyo.sql.spanner.unknown-type`      | The type of a Spanner parameter is not one of NewsqlSpannerTypeName or an array of one |
+| Code                                   | Message                                                                                |
+| -------------------------------------- | -------------------------------------------------------------------------------------- |
+| `leyyo.sql.spanner.emulator-host`      | The emulatorHost of a Spanner connection is not host:port                              |
+| `leyyo.sql.spanner.mutation-kind`      | The kind of a Spanner mutation is not one of NewsqlSpannerMutationKind                 |
+| `leyyo.sql.spanner.positional-params`  | Spanner takes named parameters (@id, @name) as an object                               |
+| `leyyo.sql.spanner.snapshot-staleness` | A Spanner snapshot of several reads takes no maxStalenessMs or minReadTimestamp        |
+| `leyyo.sql.spanner.unknown-type`       | The type of a Spanner parameter is not one of NewsqlSpannerTypeName or an array of one |
 
 ## Literals
 
-| Literal                 | Values                                                                                                               |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `NewsqlSpannerTypeName` | `bool`, `int64`, `float32`, `float64`, `numeric`, `string`, `bytes`, `json`, `date`, `timestamp`, `uuid`, `interval` |
+| Literal                     | Values                                                                                                                                                |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NewsqlSpannerDialect`      | `google-sql`, `postgresql`                                                                                                                            |
+| `NewsqlSpannerMutationKind` | `insert`, `update`, `upsert`, `replace`, `delete`                                                                                                     |
+| `NewsqlSpannerTypeName`     | `bool`, `int64`, `float32`, `float64`, `numeric`, `string`, `bytes`, `json`, `date`, `timestamp`, `uuid`, `interval`, `pgNumeric`, `pgJsonb`, `pgOid` |
 
 <!-- lists:end -->

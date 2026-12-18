@@ -12,10 +12,14 @@ const ITEMS = [
   'timestamp',
   'uuid',
   'interval',
+  'pgNumeric',
+  'pgJsonb',
+  'pgOid',
 ] as const;
 /**
  * The name of a scalar Spanner type, as `@google-cloud/spanner` names it in the `types` of a
- * statement.
+ * statement; `pgNumeric`, `pgJsonb` and `pgOid` are the PostgreSQL dialect's `numeric`, `jsonb` and
+ * `oid`.
  */
 export type NewsqlSpannerTypeName = (typeof ITEMS)[number];
 /** Every `NewsqlSpannerTypeName`. */

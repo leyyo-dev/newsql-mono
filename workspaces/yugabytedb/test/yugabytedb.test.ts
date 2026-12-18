@@ -59,7 +59,10 @@ describe.skipIf(!isSet)('YugabyteDB server', () => {
       rename: (t) => `UPDATE ${t} SET name = $2 WHERE id = $1`,
       params: (id, name) => [id, name],
       readOnly: 'refuses-writes',
-      fields: 'reported',
+      // YugabyteDB names only the constraint of a taken value, in its message: no table, no
+      // columns (no detail), so they are declared with .uniques(...).
+      fields: 'declared',
+      namesTable: false,
     },
   });
 });
@@ -187,6 +190,42 @@ describe('error mapping', () => {
       assert.ok(error instanceof SqlQuotaError, code);
       assert.ok(!(error instanceof ServiceUnavailableError), code);
     }
+  });
+});
+
+describe('constraints', () => {
+  afterEach(() => {
+    sqls.$testReset();
+  });
+
+  test('[newsql-t142] a taken value names its constraint from the message, as YugabyteDB sends no constraint, table or detail; a field wins', () => {
+    const db = NewsqlYugabytedb.create().configure(SQL).attach();
+    const taken = Object.assign(
+      new Error('duplicate key value violates unique constraint "users_email_key"'),
+      { code: '23505' },
+    );
+    const error = db.mapError(taken);
+    assert.ok(error instanceof SqlDuplicateError);
+    testMatch.like(error.params, { constraint: 'users_email_key' });
+    assert.equal(error.table, undefined);
+    const foreign = db.mapError(
+      Object.assign(
+        new Error('insert or update on table "o" violates foreign key constraint "o_user_fkey"'),
+        { code: '23503' },
+      ),
+    );
+    testMatch.like(foreign.params, { constraint: 'o_user_fkey' });
+    const given = db.mapError(
+      Object.assign(new Error('violates unique constraint "a"'), {
+        code: '23505',
+        constraint: 'b',
+      }),
+    );
+    testMatch.like(given.params, { constraint: 'b' });
+    const other = db.mapError(
+      Object.assign(new Error('violates unique constraint "a"'), { code: '42601' }),
+    );
+    assert.equal(other.params['constraint'], undefined);
   });
 });
 
