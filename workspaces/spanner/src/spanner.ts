@@ -98,7 +98,8 @@ const CONSTRAINT_MESSAGES = [/null value/i, /foreign key/i, /check constraint/i]
 
 /** Where Spanner names the constraint in its message. */
 const CONSTRAINT_NAMES = [
-  /unique index violation on index `?([\w.]+)`?/i,
+  // Spanner: "Unique index violation on index x"; its emulator: "UNIQUE violation on index x".
+  /unique (?:index )?violation on index `?([\w.]+)`?/i,
   /foreign key constraint `([^`]+)`/i,
   /check constraint `([^`]+)`/i,
 ];
@@ -113,7 +114,8 @@ const CREDENTIAL_MESSAGES = [/default credentials/i, /unable to detect a project
  * are named, `@id`, `@name` (an object), and sent with their types: the library's inference for a
  * value, STRING for a null, the given type for a `NewsqlSpannerParam`. A query runs in a single-use read-only transaction, a
  * DML statement in a read-write transaction of its own, and a schema change (`CREATE`, `ALTER`,
- * `DROP`, ...) through `updateSchema`, awaited until it is done. `transaction` is a read-write
+ * `DROP`, ...) through `updateSchema`, awaited until it is done; its statements separated by `;`
+ * go as one batch. `transaction` is a read-write
  * transaction (a read-only one a strong snapshot), serializable whatever the options ask; Spanner
  * aborts one that conflicts (`SqlDeadlockError`), which runs again only when the `retries` of its
  * options say so, for work that is safe to run twice (idempotent). A batch is `batchUpdate`, a
@@ -269,7 +271,8 @@ export class NewsqlSpanner
     const statement = this._statementOf(sql, params);
     const word = this._firstWordOf(sql);
     if (DDL.has(word)) {
-      const [operation] = await native.updateSchema(sql);
+      // Several statements separated by `;` go as one batch, as Spanner applies schema changes.
+      const [operation] = await native.updateSchema(this._ddlStatementsOf(sql));
       await this._bounded(operation);
       return { rows: [], affected: 0 };
     }
@@ -635,6 +638,47 @@ export class NewsqlSpanner
   }
 
   /** The first word of a statement in upper case, after comments, hints and parentheses. */
+  /**
+   * The statements of a schema change, split at the `;` outside quotes and comments; empty ones
+   * left out. Spanner takes a batch of DDL statements in one `updateSchema`, never a `;` in one.
+   */
+  private _ddlStatementsOf(sql: string): string[] {
+    const statements: string[] = [];
+    let start = 0;
+    let quote: string | undefined;
+    for (let at = 0; at < sql.length; at++) {
+      const char = sql[at];
+      if (quote !== undefined) {
+        if (char === '\\') {
+          at++;
+        } else if (char === quote) {
+          quote = undefined;
+        }
+      } else if (char === "'" || char === '"' || char === '`') {
+        quote = char;
+      } else if (char === '-' && sql[at + 1] === '-') {
+        const end = sql.indexOf('\n', at);
+        at = end < 0 ? sql.length : end;
+      } else if (char === ';') {
+        statements.push(sql.slice(start, at));
+        start = at + 1;
+      }
+    }
+    statements.push(sql.slice(start));
+    return statements.map((i) => i.trim()).filter((i) => i.length > 0);
+  }
+
+  /**
+   * The table of a taken key: Spanner names it at the end of its message ("it conflicts with row
+   * [...] in table orders").
+   */
+  protected override tableOf(e: unknown): string | undefined {
+    if (!(e instanceof Error)) {
+      return undefined;
+    }
+    return /\bin table `?(\w+(?:\.\w+)*)`?/i.exec(e.message)?.[1];
+  }
+
   private _firstWordOf(sql: string): string {
     return (/^[A-Za-z]+/.exec(sql.replace(LEADING, ''))?.[0] ?? '').toUpperCase();
   }

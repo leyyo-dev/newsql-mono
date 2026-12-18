@@ -192,6 +192,24 @@ partitioned DML, mutations and stale reads are planned; until then they go throu
 
 **newsql-u13**
 
+## A unique index and its clash on Spanner (2026-12-18)
+
+**Situation.** Velo's rider sign-up on Spanner needs a unique e-mail; Spanner has no inline
+`UNIQUE`, so the table and its unique index are two schema statements, and a clash should say
+which field is taken, as on the other databases.
+
+**In NestJS.** Two `updateSchema` statements by hand, and the clash as Spanner's raw `ALREADY_EXISTS`
+message, the value inside it.
+
+**What Leyyo offers.** One `execute` with both statements separated by `;` goes as one batch of
+schema changes; a clash is `SqlDuplicateError` with the index as its `constraint`, the table on
+Spanner itself, the fields declared with `.uniques(...)`, never the value.
+
+**What it brings.** The shared SQL suite's test of a taken unique value (sql-t283) runs on Spanner
+too.
+
+**newsql-u129** newsql-t127, newsql-t128, sql-t283
+
 ## At parity with NestJS
 
 - CockroachDB through TypeORM's `cockroachdb` driver or Prisma's `cockroachdb` provider covers the

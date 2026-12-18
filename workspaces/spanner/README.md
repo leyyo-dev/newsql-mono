@@ -106,6 +106,8 @@ library before its first statement either.
 - `execute` runs a query in a single-use read-only transaction, a DML statement (`INSERT`,
   `UPDATE`, `DELETE`, with `THEN RETURN` too) in a read-write transaction of its own, and a schema
   change (`CREATE`, `ALTER`, `DROP`, ...) through `updateSchema`, waiting until it is done.
+  Statements of a schema change separated by `;` (outside quotes and `--` comments) go as one
+  batch, as Spanner applies them: a table and its unique index in one `execute` (newsql-t128).
   `statementTimeoutMs` (5 minutes when missing, `0` turns it off) bounds a statement, the begin
   and commit of a transaction and the retries of the library for a DML statement's own
   transaction (an hour when turned off); it is the deadline of the gRPC call (a batch too), so
@@ -128,7 +130,9 @@ library before its first statement either.
 - `native` is the client's `Database`; mutations and stale reads go through it. It exists once the
   connection is open: before, it throws `leyyo.sql.not-open`.
 - Errors by gRPC status: `ALREADY_EXISTS` (a primary key or a unique index) is
-  `SqlDuplicateError`, the null, foreign key and check messages of `FAILED_PRECONDITION` are
+  `SqlDuplicateError`, with the index as its `constraint` and, on Spanner itself, the table of
+  the row it clashed with as its `table` (the emulator names none); the columns come from
+  `.uniques(...)` (newsql-t127, sql-t283), the null, foreign key and check messages of `FAILED_PRECONDITION` are
   `SqlIntegrityError`, `ABORTED` is `SqlDeadlockError`, `INVALID_ARGUMENT` is
   `SqlQueryError`, `UNAVAILABLE` is `SqlUnavailableError` (the only one that marks an optional
   connection down), `DEADLINE_EXCEEDED` and `CANCELLED` are `SqlTimeoutError` (504),

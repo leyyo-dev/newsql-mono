@@ -80,20 +80,26 @@ describe.skipIf(emulator === undefined)('Spanner emulator', () => {
   beforeAll(prepare, 60_000);
 
   sqlSuite(2, {
-    attach: (name) =>
+    attach: (name, uniques) =>
       NewsqlSpanner.create(name)
         .configure({ projectId: PROJECT, instance: INSTANCE, database: DATABASE })
+        .uniques(uniques ?? {})
         .attach(),
     dialect: {
+      // Spanner has no inline UNIQUE: the unique index goes in the same batch of schema changes.
       create: (t) =>
-        `CREATE TABLE ${t} (id INT64 NOT NULL, name STRING(100) NOT NULL) PRIMARY KEY (id)`,
-      drop: (t) => `DROP TABLE ${t}`,
+        `CREATE TABLE ${t} (id INT64 NOT NULL, name STRING(100) NOT NULL) PRIMARY KEY (id); CREATE UNIQUE INDEX ${t}_name ON ${t} (name)`,
+      drop: (t) => `DROP INDEX ${t}_name; DROP TABLE ${t}`,
       insert: (t) => `INSERT INTO ${t} (id, name) VALUES (@id, @name)`,
       selectAll: (t) => `SELECT id, name FROM ${t} ORDER BY id`,
       rename: (t) => `UPDATE ${t} SET name = @name WHERE id = @id`,
       // sql-t31 passes a null name: the driver sends it as a STRING NULL.
       params: (id, name) => ({ id, name }),
       readOnly: 'refuses-writes',
+      // The error names the index, never the columns; the emulator names no table either (Spanner
+      // itself does, "in table x", which newsql-t127 reads offline).
+      fields: 'declared',
+      namesTable: false,
       hasSavepoints: false,
     },
   });
@@ -161,6 +167,30 @@ describe('error mapping', () => {
       grpcError(6, 'Unique index violation on index uq_name at index key'),
     );
     testMatch.like(unique.params, { constraint: 'uq_name' });
+  });
+
+  test('[newsql-t127] a taken unique value names its index and, on Spanner, its table; never the value', () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const spanner = db.mapError(
+      grpcError(
+        6,
+        'Unique index violation on index orders_code at index key [taken,2]; it conflicts with row [1] in table orders.',
+      ),
+    );
+    assert.ok(spanner instanceof SqlDuplicateError);
+    testMatch.like(spanner.params, { constraint: 'orders_code' });
+    assert.equal(spanner.table, 'orders');
+    // The emulator words it otherwise and names no table.
+    const emulator = db.mapError(
+      grpcError(
+        6,
+        'UNIQUE violation on index orders_code,  duplicate key: {String("taken")} in this transaction.',
+      ),
+    );
+    assert.ok(emulator instanceof SqlDuplicateError);
+    testMatch.like(emulator.params, { constraint: 'orders_code' });
+    assert.equal(emulator.table, undefined);
+    assert.ok(!JSON.stringify([spanner.params, emulator.params]).includes('taken'));
   });
 
   test('[newsql-t43] missing credentials are SqlAuthenticationError', () => {
@@ -300,6 +330,25 @@ describe('transactions', () => {
       internals.run.call(db, native, 'CREATE TABLE t (id INT64) PRIMARY KEY (id)'),
       SqlTimeoutError,
     );
+  });
+
+  test('[newsql-t128] a schema change of several statements goes as one batch, split at the ; outside quotes and comments', async () => {
+    const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
+    const internals = db as unknown as Internals;
+    const updateSchema = vi.fn<(statements: string[]) => Promise<unknown[]>>(() =>
+      Promise.resolve([{ promise: () => Promise.resolve() }]),
+    );
+    await internals.run.call(
+      db,
+      { updateSchema },
+      `CREATE TABLE t (id INT64, note STRING(10) DEFAULT ('a;b')) PRIMARY KEY (id);
+       -- the index of the notes; unique
+       CREATE UNIQUE INDEX t_note ON t (note);`,
+    );
+    testMatch.same(updateSchema.mock.calls[0]?.[0], [
+      "CREATE TABLE t (id INT64, note STRING(10) DEFAULT ('a;b')) PRIMARY KEY (id)",
+      '-- the index of the notes; unique\n       CREATE UNIQUE INDEX t_note ON t (note)',
+    ]);
   });
 
   test('[newsql-t50] the begin and the commit of a transaction get the statement timeout', async () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.31 (2026-12-18)
+
+newsql: Spanner part of newsql-106
+
 ## 2.0.30 (2026-12-16)
 
 Spanner refuses savepoints (sql-11); config tests reset the config of a real-server run
