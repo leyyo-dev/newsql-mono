@@ -98,6 +98,10 @@ const reports = NewsqlTidb.create('reports')
   id of the handshake is cut to 32 bits and names no session. In those cases the statement runs
   on until it ends; `max_execution_time` of TiDB bounds a `SELECT` on the server itself.
 - Parameters are `?` (an array) or `:name` (an object); `native` is mysql2's `Pool`.
+- Inside a transaction (`transaction(...)`, `@Transactional`) `db.activeNative()` is the mysql2
+  `PoolConnection` that holds it, as on `@leyyo/sql-mysql`, for statements of an ORM or a query
+  builder that must run in it; never commit, roll back, release or destroy it, and run no DDL on
+  it (the rules are in the README of `@leyyo/sql`; sql-t421).
 - `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs once by default (newsql-t81); `retries` of its options runs the work again that many times after a `SqlDeadlockError`, so give it only for work that is safe to run twice (idempotent: no calls, mails or other side effects outside the database). TiDB has no serializable isolation: asking for it is a
   `DeveloperError` (`leyyo.sql.unsupported-transaction`); `read-uncommitted` runs as
   `read-committed`.

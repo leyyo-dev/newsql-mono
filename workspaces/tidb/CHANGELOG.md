@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.25 (2026-12-23)
+
+newsql: activeNative, the client of the open transaction, on the four drivers (sql-418); lazy test follows the pool's read
+
 ## 2.0.24 (2026-12-16)
 
 sql-t283 on TiDB, CockroachDB and YugabyteDB (newsql-106)

@@ -19,7 +19,13 @@ import {
   type SqlTransaction,
   type SqlTransactionOptions,
 } from '@leyyo/sql';
-import type { Database, Snapshot, Spanner, SpannerOptions } from '@google-cloud/spanner';
+import type {
+  Database,
+  Snapshot,
+  Spanner,
+  SpannerOptions,
+  Transaction,
+} from '@google-cloud/spanner';
 import { gcpCredentials } from '@leyyo/cloud-gcp';
 import { NewsqlSpannerConfig, type NewsqlSpannerOptions } from './config/spanner.config.ts';
 import type { NewsqlSpannerDialect } from './newsql-spanner-dialect.ts';
@@ -352,6 +358,7 @@ export class NewsqlSpanner
         },
         stream: (sql, params) =>
           this._rows<never>(() => snapshot.runStream(this._statementOf(sql, params))),
+        native: snapshot,
         commit: end,
         rollback: end,
       };
@@ -384,6 +391,7 @@ export class NewsqlSpanner
         );
         return counts.reduce((sum, count) => sum + count, 0);
       },
+      native: tx,
       commit: async () => {
         await tx.commit(this._gax());
       },
@@ -391,6 +399,19 @@ export class NewsqlSpanner
         await tx.rollback();
       },
     };
+  }
+
+  /**
+   * The `Transaction` of `@google-cloud/spanner` that holds the open transaction of the running
+   * call (the strong `Snapshot` of a read-only one), `undefined` outside one:
+   * `db.activeNative()?.runUpdate(...)`. Its statements are committed or rolled back with the rest
+   * (the rules of `SqlBase.activeNative`). Never call its `begin`, `commit`, `rollback` or `end`;
+   * a statement Spanner aborts on it (a conflict) fails the transaction, which runs again only
+   * with the `retries` of its options. Its statements take the library's own form
+   * (`{ sql, params, types }`), without the statement timeout of the connection.
+   */
+  override activeNative(candidate?: object): Transaction | Snapshot | undefined {
+    return super.activeNative(candidate) as Transaction | Snapshot | undefined;
   }
 
   /**

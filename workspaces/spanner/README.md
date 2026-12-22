@@ -137,6 +137,23 @@ library before its first statement either.
 - `native` is the client's `Database`, for what the driver does not wrap (`batchWrite`, change
   streams, partitioned reads, ...). It exists once the
   connection is open: before, it throws `leyyo.sql.not-open`.
+- Inside a transaction (`transaction(...)`, `@Transactional`) `db.activeNative()` is the
+  library's `Transaction` that holds it (the strong `Snapshot` of a read-only one, which only
+  reads; newsql-t143), for what must run in it through the library: `runUpdate`, `batchUpdate`,
+  `insert` and the other mutations, `read`. Its statements take the library's own form (a JS
+  number is a FLOAT64 unless `types` says `int64`) and are committed or rolled back with the rest
+  (sql-t421). Never call its `begin`, `commit`, `rollback` or `end`; outside a transaction it is
+  `undefined`. The rules are in the README of `@leyyo/sql`.
+  ```ts
+  await db.transaction(async (tx) => {
+    await tx.execute('UPDATE accounts SET balance = balance - @n WHERE id = @id', { id, n });
+    await db.activeNative()?.runUpdate({
+      sql: 'INSERT INTO moves (id, amount) VALUES (@id, @n)',
+      params: { id: moveId, n },
+      types: { id: 'int64', n: 'int64' },
+    });
+  });
+  ```
 - Errors by gRPC status: `ALREADY_EXISTS` (a primary key or a unique index) is
   `SqlDuplicateError`, with the index as its `constraint` and, on Spanner itself, the table of
   the row it clashed with as its `table` (the emulator names none); the columns come from

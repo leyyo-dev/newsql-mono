@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.24 (2026-12-23)
+
+newsql: activeNative, the client of the open transaction, on the four drivers (sql-418); lazy test follows the pool's read
+
 ## 2.0.23 (2026-12-18)
 
 newsql: Spanner PG dialect, emulatorHost, partitioned DML, mutations, stale reads (newsql-4); YugabyteDB constraint names (newsql-106)

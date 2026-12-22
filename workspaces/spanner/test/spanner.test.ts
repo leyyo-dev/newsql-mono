@@ -34,6 +34,7 @@ import {
   NewsqlSpannerParam,
   type NewsqlSpannerType,
 } from '@leyyo/newsql-spanner';
+import type { Transaction } from '@google-cloud/spanner';
 import { spanner } from '@leyyo/newsql-spanner/sdk';
 import { attachHere, createHere } from './fixtures/attacher.ts';
 import { migrateCheck } from '../../base/test/migrate-check.ts';
@@ -85,6 +86,13 @@ describe.skipIf(emulator === undefined)('Spanner emulator', () => {
         .configure({ projectId: PROJECT, instance: INSTANCE, database: DATABASE })
         .uniques(uniques ?? {})
         .attach(),
+    // A number goes as FLOAT64 unless its type is given.
+    insertNative: (native, t, id, name) =>
+      (native as Transaction).runUpdate({
+        sql: `INSERT INTO ${t} (id, name) VALUES (@id, @name)`,
+        params: { id, name },
+        types: { id: 'int64' },
+      }),
     dialect: {
       // Spanner has no inline UNIQUE: the unique index goes in the same batch of schema changes.
       create: (t) =>
@@ -762,6 +770,39 @@ describe.skipIf(emulator === undefined)('null parameters on the emulator', () =>
       { d: new NewsqlSpannerParam('2026-11-14', 'date'), i: new NewsqlSpannerParam(null, 'int64') },
     );
     assert.ok(rows.map((r) => Number(r['id'])).includes(2));
+  });
+});
+
+describe.skipIf(emulator === undefined)('the client of a read-only transaction', () => {
+  let db: NewsqlSpanner;
+
+  beforeAll(async () => {
+    await prepare();
+    db = NewsqlSpanner.create('snapshot-native')
+      .configure({ projectId: PROJECT, instance: INSTANCE, database: DATABASE })
+      .attach();
+    await db.connect();
+  }, 120_000);
+
+  afterAll(async () => {
+    await db.close();
+    sqls.$testReset();
+  }, 120_000);
+
+  test('[newsql-t143] activeNative of a read-only transaction is its snapshot, which reads', async () => {
+    const rows = await db.transaction(
+      async () => {
+        const snapshot = db.activeNative();
+        assert.ok(snapshot !== undefined);
+        // A snapshot has no DML; a read-write transaction gives a Transaction, which has.
+        assert.ok(!('runUpdate' in snapshot));
+        const [found] = await snapshot.run({ sql: 'SELECT 1 AS one', json: true });
+        return found;
+      },
+      { isReadOnly: true },
+    );
+    testMatch.same(rows, [{ one: 1 }]);
+    assert.equal(db.activeNative(), undefined);
   });
 });
 

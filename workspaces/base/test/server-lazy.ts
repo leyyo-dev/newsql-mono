@@ -86,7 +86,6 @@ export function serverLazySuite(target: LazyTarget): void {
   async function startBothForms(extra: Record<string, string> = {}): Promise<[SqlBase, SqlBase]> {
     const attached = target.driver.create('main').configure(target.config).attach();
     target.driver.create('reports').configure(target.config);
-    assert.equal(sqls.find('reports'), undefined);
     await bootstrap({
       ...envOf(target.prefix),
       ...envOf(`${target.prefix}_REPORTS`),
@@ -174,15 +173,15 @@ export function serverLazySuite(target: LazyTarget): void {
       );
     });
 
-    test('[newsql-t121] without SqlHost a setup left without .attach() is never built: no connection is registered and nothing opens', async () => {
+    test('[newsql-t121] without SqlHost a setup left without .attach() is built at the first read of the pool, and stays closed: nothing is registered before it and nothing opens', async () => {
       const open = offline();
       target.driver.create('reports').configure(target.config);
       config.load({ sources: [testTool.source(envOf(`${target.prefix}_REPORTS`), 'env')] });
       await testTool.settle();
-      testMatch.same(
-        [sqls.find('reports'), connections.find('sql', 'reports'), open.mock.calls.length],
-        [undefined, undefined, 0],
-      );
+      testMatch.same([connections.find('sql', 'reports'), open.mock.calls.length], [undefined, 0]);
+      const left = sqls.find('reports');
+      testMatch.same([left?.name, left?.isConnected], ['reports', false]);
+      assert.equal(open.mock.calls.length, 0);
     });
 
     test('[newsql-t114] eager or not, both forms open alike: SQL_EAGER opens both at start, <PREFIX>_REPORTS_EAGER only the one left without .attach()', async () => {

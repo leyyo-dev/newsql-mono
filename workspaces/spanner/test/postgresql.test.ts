@@ -5,6 +5,7 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import { SqlQueryError, sqls } from '@leyyo/sql';
 import { sqlSuite } from '@leyyo/sql-testing';
 import { NEWSQL_SPANNER_CONFIG, NewsqlSpanner, NewsqlSpannerParam } from '@leyyo/newsql-spanner';
+import type { Transaction } from '@google-cloud/spanner';
 import { spanner } from '@leyyo/newsql-spanner/sdk';
 
 // The PostgreSQL dialect through `emulatorHost`, with SPANNER_EMULATOR_HOST taken away: the host
@@ -73,6 +74,12 @@ describe.skipIf(emulator === undefined)(
           .configure(pgOptions)
           .uniques(uniques ?? {})
           .attach(),
+      insertNative: (native, t, id, name) =>
+        (native as Transaction).runUpdate({
+          sql: `INSERT INTO ${t} (id, name) VALUES ($1, $2)`,
+          params: { p1: id, p2: name },
+          types: { p1: 'int64' },
+        }),
       dialect: {
         create: (t) =>
           `CREATE TABLE ${t} (id bigint NOT NULL PRIMARY KEY, name varchar(100) NOT NULL); CREATE UNIQUE INDEX ${t}_name ON ${t} (name)`,

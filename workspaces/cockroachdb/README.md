@@ -94,6 +94,10 @@ const reports = NewsqlCockroachdb.create('reports')
   bounded the same way, and a stream broken off rolls its transaction back. `0` leaves the
   statement without a limit.
 - Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`.
+- Inside a transaction (`transaction(...)`, `@Transactional`) `db.activeNative()` is the pg
+  `PoolClient` that holds it, as on `@leyyo/sql-postgres`, for statements of an ORM or a query
+  builder that must run in it; never commit, roll back or release it (the rules are in the README
+  of `@leyyo/sql`; sql-t421).
 - `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs once by default (newsql-t31); `retries` of its options runs the work again that many times after a `SqlDeadlockError`, so give it only for work that is safe to run twice (idempotent: no calls, mails or other side effects outside the database).
 - **Knex.** `import '@leyyo/newsql-cockroachdb/knex'` registers the `cockroachdb` type of `@leyyo/sql-knex`:
   `SqlKnex.create().configure('cockroachdb').attach()`.

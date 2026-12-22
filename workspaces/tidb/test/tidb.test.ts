@@ -24,6 +24,11 @@ import { migrateCheck } from '../../base/test/migrate-check.ts';
 // config; skipped otherwise.
 const isSet = testTool.envOf('NEWSQL_TIDB')['host'] !== undefined;
 
+/** What the suite needs of the library's client: its `query`. */
+interface Querier {
+  query(sql: string, params: readonly unknown[]): Promise<unknown>;
+}
+
 /** The parent's `open`, which the port tests watch instead of connecting. */
 interface Opener {
   open(options: { readonly port?: number | undefined }): Promise<unknown>;
@@ -43,6 +48,8 @@ describe.skipIf(!isSet)('TiDB server', () => {
         .configure(config.get(NewsqlTidbConfig))
         .uniques(uniques ?? {})
         .attach(),
+    insertNative: (native, t, id, name) =>
+      (native as Querier).query(`INSERT INTO ${t} (id, name) VALUES (?, ?)`, [id, name]),
     dialect: {
       create: (t) =>
         `CREATE TABLE ${t} (id INT PRIMARY KEY, name VARCHAR(100) NOT NULL, UNIQUE KEY uq_name (name))`,

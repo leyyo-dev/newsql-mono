@@ -255,6 +255,30 @@ too.
 
 **newsql-u129** newsql-t127, newsql-t128, sql-t283
 
+## The library's own client inside a transaction, on every NewSQL driver (2026-12-20)
+
+**Situation.** Velo's ledger method is `@Transactional` and writes one row through a query builder
+that shares the connection, or on Spanner through a mutation the driver does not wrap. Run on
+`native` (the pool, Spanner's `Database`) the write would leave the transaction: not rolled back
+with the method, and blind to what it wrote.
+
+**In NestJS.** `@nestjs-cls/transactional` has adapters for TypeORM, Prisma, Knex, Kysely, Drizzle
+and pg-promise; none for the Spanner client, so a Spanner write joins only when the code carries
+the transaction by hand.
+
+**What Leyyo offers.** `db.activeNative()` of `@leyyo/sql` on the four drivers: pg's `PoolClient`
+on CockroachDB and YugabyteDB, mysql2's `PoolConnection` on TiDB, the library's `Transaction` on
+Spanner (the strong `Snapshot` of a read-only transaction); `undefined` outside a transaction.
+
+**What it brings.**
+
+- The statements of the client are committed and rolled back with the transaction, checked on
+  each driver by the shared suite.
+- Spanner's own calls (`runUpdate`, `batchUpdate`, mutations, `read`) join a leyyo transaction
+  without a second way to begin one.
+
+**newsql-u144** sql-t421, newsql-t143
+
 ## At parity with NestJS
 
 - CockroachDB through TypeORM's `cockroachdb` driver or Prisma's `cockroachdb` provider covers the

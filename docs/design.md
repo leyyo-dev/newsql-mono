@@ -129,6 +129,11 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
   `retries` of its options runs the work again, which must then be idempotent (a retry repeats its
   side effects). An outcome that is not known (an expired transaction, an ambiguous commit) is never
   `SqlDeadlockError`.
+- The client of an open transaction (`activeNative()` of `@leyyo/sql`, 2026-12-20, sql-418): the
+  drivers on pg and mysql2 inherit it (`PoolClient`, `PoolConnection`; TiDB's `begin` only narrows
+  the isolation and hands the parent's on). Spanner's `begin` returns the library's `Transaction`,
+  and the strong `Snapshot` for a read-only one: both run statements of the library inside what
+  the driver began, so no driver of this repository answers `leyyo.sql.no-transaction-native`.
 - Knex: `import '@leyyo/newsql-cockroachdb/knex'` (and `-yugabytedb`, `-tidb`) registers the type in
   `sqlKnexTypes` of `@leyyo/sql-knex` (4.1.12 and later): `cockroachdb` on knex's `cockroachdb`
   client, `yugabytedb` on `pg`, `tidb` on `mysql2`, each on the connection's own pool.

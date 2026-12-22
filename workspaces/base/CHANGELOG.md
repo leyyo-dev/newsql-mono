@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.27 (2026-12-23)
+
+newsql: activeNative, the client of the open transaction, on the four drivers (sql-418); lazy test follows the pool's read
+
 ## 2.0.26 (2026-12-16)
 
 Spanner refuses savepoints (sql-11); config tests reset the config of a real-server run

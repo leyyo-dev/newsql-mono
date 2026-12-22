@@ -32,6 +32,11 @@ import { migrateCheck } from '../../base/test/migrate-check.ts';
 // its config; skipped otherwise.
 const isSet = testTool.envOf('NEWSQL_YUGABYTEDB')['host'] !== undefined;
 
+/** What the suite needs of the library's client: its `query`. */
+interface Querier {
+  query(sql: string, params: readonly unknown[]): Promise<unknown>;
+}
+
 /** The parent's `open`, which the port tests watch instead of connecting. */
 interface Opener {
   open(options: { readonly port?: number | undefined }): Promise<unknown>;
@@ -51,6 +56,8 @@ describe.skipIf(!isSet)('YugabyteDB server', () => {
         .configure(config.get(NewsqlYugabytedbConfig))
         .uniques(uniques ?? {})
         .attach(),
+    insertNative: (native, t, id, name) =>
+      (native as Querier).query(`INSERT INTO ${t} (id, name) VALUES ($1, $2)`, [id, name]),
     dialect: {
       create: (t) => `CREATE TABLE ${t} (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)`,
       drop: (t) => `DROP TABLE ${t}`,
