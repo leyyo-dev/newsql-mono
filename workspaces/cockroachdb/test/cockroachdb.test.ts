@@ -167,6 +167,42 @@ describe('knex', () => {
       assert.notEqual(rows, undefined);
     },
   );
+
+  test.skipIf(!isSet)(
+    '[newsql-t145] a transaction of the connection covers the statements of the knex, and a knex transaction inside it is a savepoint',
+    async () => {
+      config.load({ sources: [envSource()] });
+      const kx = SqlKnex.create().configure('cockroachdb').attach();
+      await new SqlKnexHost().resolve();
+      const database = kx.database;
+      await database.execute('CREATE TABLE IF NOT EXISTS newsql_knex_tx_note (id INT PRIMARY KEY)');
+      await database.execute('DELETE FROM newsql_knex_tx_note');
+      const idsOf = async (): Promise<number[]> =>
+        (
+          await database.execute<{ id: number }>('SELECT id FROM newsql_knex_tx_note ORDER BY id')
+        ).rows.map((r) => r.id);
+      await assert.rejects(
+        database.transaction(async () => {
+          await kx.native('newsql_knex_tx_note').insert({ id: 1 });
+          throw new Error('roll back');
+        }),
+        { message: /roll back/ },
+      );
+      testMatch.same(await idsOf(), []);
+      await database.transaction(async () => {
+        await kx.native('newsql_knex_tx_note').insert({ id: 1 });
+        await assert.rejects(
+          kx.native.transaction(async (trx) => {
+            await trx('newsql_knex_tx_note').insert({ id: 2 });
+            throw new Error('inner');
+          }),
+          { message: /inner/ },
+        );
+      });
+      testMatch.same(await idsOf(), [1]);
+      await database.execute('DROP TABLE newsql_knex_tx_note');
+    },
+  );
 });
 
 /**

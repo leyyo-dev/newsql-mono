@@ -17,6 +17,8 @@ declare module '@leyyo/sql-knex' {
 sqlKnexTypes.register('yugabytedb', {
   client: 'pg',
   isPooled: true,
+  // pg's `PoolClient` that holds the open transaction: the knex joins it.
+  heldOf: (database) => database.activeNative() as object | undefined,
   config: NEWSQL_YUGABYTEDB_CONFIG,
   packageName: '@leyyo/newsql-yugabytedb',
   load: () => Promise.resolve(NewsqlYugabytedb),

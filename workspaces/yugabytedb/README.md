@@ -110,7 +110,9 @@ const reports = NewsqlYugabytedb.create('reports')
   of `@leyyo/sql`; sql-t421).
 - `transaction`, `stream` and `batch` are those of `@leyyo/sql`; a transaction runs once by default (newsql-t99); `retries` of its options runs the work again that many times after a `SqlDeadlockError`, so give it only for work that is safe to run twice (idempotent: no calls, mails or other side effects outside the database).
 - **Knex.** `import '@leyyo/newsql-yugabytedb/knex'` registers the `yugabytedb` type of `@leyyo/sql-knex`:
-  `SqlKnex.create().configure('yugabytedb').attach()`.
+  `SqlKnex.create().configure('yugabytedb').attach()`. Inside a transaction of the connection
+  (`@Transactional`, `database.transaction(...)`) the knex runs on its client, so its statements
+  commit and roll back with it, and a knex transaction is a savepoint of it (newsql-t146).
 
 <!-- lists:start -->
 

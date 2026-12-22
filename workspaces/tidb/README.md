@@ -106,7 +106,9 @@ const reports = NewsqlTidb.create('reports')
   `DeveloperError` (`leyyo.sql.unsupported-transaction`); `read-uncommitted` runs as
   `read-committed`.
 - **Knex.** `import '@leyyo/newsql-tidb/knex'` registers the `tidb` type of `@leyyo/sql-knex`:
-  `SqlKnex.create().configure('tidb').attach()`.
+  `SqlKnex.create().configure('tidb').attach()`. Inside a transaction of the connection
+  (`@Transactional`, `database.transaction(...)`) the knex runs on its client, so its statements
+  commit and roll back with it, and a knex transaction is a savepoint of it (newsql-t147).
 
 <!-- lists:start -->
 

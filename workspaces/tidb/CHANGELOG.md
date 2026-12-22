@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.26 (2026-12-23)
+
+newsql: the knex types of CockroachDB, YugabyteDB and TiDB join an open transaction (sql-423)
+
 ## 2.0.25 (2026-12-23)
 
 newsql: activeNative, the client of the open transaction, on the four drivers (sql-418); lazy test follows the pool's read

@@ -13,6 +13,10 @@ declare module '@leyyo/sql-knex' {
 sqlKnexTypes.register('tidb', {
   client: 'mysql2',
   isPooled: true,
+  // The callback connection under mysql2's `PoolConnection` that holds the open transaction: the
+  // knex joins it.
+  heldOf: (database) =>
+    (database.activeNative() as { readonly connection: object } | undefined)?.connection,
   config: NEWSQL_TIDB_CONFIG,
   packageName: '@leyyo/newsql-tidb',
   load: () => Promise.resolve(NewsqlTidb),
