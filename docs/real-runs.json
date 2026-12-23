@@ -6,7 +6,7 @@
       "kind": "container",
       "date": "2026-12-23",
       "result": "pass",
-      "tests": 19
+      "tests": 22
     },
     {
       "package": "@leyyo/newsql-cockroachdb",
@@ -14,7 +14,7 @@
       "kind": "container",
       "date": "2026-12-23",
       "result": "pass",
-      "tests": 18
+      "tests": 22
     },
     {
       "package": "@leyyo/newsql-yugabytedb",
@@ -22,7 +22,7 @@
       "kind": "container",
       "date": "2026-12-23",
       "result": "pass",
-      "tests": 18
+      "tests": 21
     },
     {
       "package": "@leyyo/newsql-spanner",

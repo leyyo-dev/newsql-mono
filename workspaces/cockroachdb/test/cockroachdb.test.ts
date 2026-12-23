@@ -77,6 +77,44 @@ describe.skipIf(!isSet)('CockroachDB server', () => {
       namesTable: false,
     },
   });
+
+  test('[newsql-t149] INT is 64-bit on CockroachDB, so it comes as a string, as pg gives an INT8; INT4 and INT2 come as numbers', async () => {
+    const db = NewsqlCockroachdb.create('integers')
+      .configure(config.get(NewsqlCockroachdbConfig))
+      .attach();
+    await db.connect();
+    try {
+      await db.execute('DROP TABLE IF EXISTS newsql_integers');
+      await db.execute(
+        'CREATE TABLE newsql_integers (id INT PRIMARY KEY, wide INT8, narrow INT4, small INT2)',
+      );
+      const { rows: columns } = await db.execute<{ column_name: string; data_type: string }>(
+        "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'newsql_integers' ORDER BY ordinal_position",
+      );
+      testMatch.same(
+        columns.map((c) => [c.column_name, c.data_type]),
+        [
+          ['id', 'bigint'],
+          ['wide', 'bigint'],
+          ['narrow', 'integer'],
+          ['small', 'smallint'],
+        ],
+      );
+      await db.execute('INSERT INTO newsql_integers VALUES ($1, $2, $3, $4)', [
+        1,
+        '9007199254740993',
+        3,
+        4,
+      ]);
+      const { rows } = await db.execute('SELECT id, wide, narrow, small FROM newsql_integers');
+      // No digit is lost: 9007199254740993 is beyond what a number holds exactly.
+      testMatch.same(rows, [{ id: '1', wide: '9007199254740993', narrow: 3, small: 4 }]);
+    } finally {
+      await db.execute('DROP TABLE IF EXISTS newsql_integers');
+      await db.close();
+      sqls.$testReset();
+    }
+  });
 });
 
 describe('setup', () => {
@@ -162,26 +200,32 @@ describe('knex', () => {
     assert.equal(kx.type, 'cockroachdb');
   });
 
-  test.skipIf(!isSet)(
-    '[newsql-t30] runs on a connection of its own, read from the config',
-    async () => {
+  describe.skipIf(!isSet)('on the server', () => {
+    vitestKit.useRealRun({
+      package: '@leyyo/newsql-cockroachdb',
+      target: 'CockroachDB (cockroachdb/cockroach:latest)',
+      kind: 'container',
+    });
+    test('[newsql-t30] runs on a connection of its own, read from the config', async () => {
       config.load({ sources: [envSource()] });
       const kx = SqlKnex.create().configure('cockroachdb').attach();
       await new SqlKnexHost().resolve();
       assert.equal(kx.isOwned, true);
       const rows: unknown = await kx.native.raw('SELECT 1 AS one');
       assert.notEqual(rows, undefined);
-    },
-  );
+    });
 
-  test.skipIf(!isSet)(
-    '[newsql-t145] a transaction of the connection covers the statements of the knex, and a knex transaction inside it is a savepoint',
-    async () => {
+    test('[newsql-t145] a transaction of the connection covers the statements of the knex, and a knex transaction inside it is a savepoint', async () => {
       config.load({ sources: [envSource()] });
       const kx = SqlKnex.create().configure('cockroachdb').attach();
       await new SqlKnexHost().resolve();
       const database = kx.database;
-      await database.execute('CREATE TABLE IF NOT EXISTS newsql_knex_tx_note (id INT PRIMARY KEY)');
+      // A table left by a run that failed may have another column type.
+      await database.execute('DROP TABLE IF EXISTS newsql_knex_tx_note');
+      await database.execute(
+        // INT4, as on PostgreSQL: CockroachDB's INT is INT8, which pg gives as a string (newsql-t149).
+        'CREATE TABLE newsql_knex_tx_note (id INT4 PRIMARY KEY)',
+      );
       await database.execute('DELETE FROM newsql_knex_tx_note');
       const idsOf = async (): Promise<number[]> =>
         (
@@ -207,8 +251,8 @@ describe('knex', () => {
       });
       testMatch.same(await idsOf(), [1]);
       await database.execute('DROP TABLE newsql_knex_tx_note');
-    },
-  );
+    });
+  });
 });
 
 /**
@@ -332,9 +376,13 @@ describe('a timed-out statement is stopped on the server', () => {
     assert.equal(db._configOf({ ...SQL, statementTimeoutMs: 0 }).statement_timeout, 0);
   });
 
-  test.skipIf(!isSet)(
-    '[newsql-t35] a statement past statementTimeoutMs is cancelled by CockroachDB itself',
-    async () => {
+  describe.skipIf(!isSet)('on the server', () => {
+    vitestKit.useRealRun({
+      package: '@leyyo/newsql-cockroachdb',
+      target: 'CockroachDB (cockroachdb/cockroach:latest)',
+      kind: 'container',
+    });
+    test('[newsql-t35] a statement past statementTimeoutMs is cancelled by CockroachDB itself', async () => {
       config.load({ sources: [envSource()] });
       const { host, port, database, user, password } = config.get(NewsqlCockroachdbConfig);
       const db = NewsqlCockroachdb.create('timeout')
@@ -351,8 +399,8 @@ describe('a timed-out statement is stopped on the server', () => {
       } finally {
         await db.close();
       }
-    },
-  );
+    });
+  });
 });
 
 describe('settings out of range', () => {

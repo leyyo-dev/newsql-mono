@@ -94,6 +94,12 @@ const reports = NewsqlCockroachdb.create('reports')
   bounded the same way, and a stream broken off rolls its transaction back. `0` leaves the
   statement without a limit.
 - Parameters are positional (`$1`, `$2`, ...); `native` is pg's `Pool`.
+- Rows come back as pg gives them, as on `@leyyo/sql-postgres`. CockroachDB's `INT` (and
+  `INTEGER`, `SERIAL`, an integer literal such as `SELECT 1`) is `INT8`, 64-bit, unless
+  `default_int_size` is set to `4`; pg gives an `INT8` as a string, so no digit is lost
+  (`'9007199254740993'`), where PostgreSQL's 32-bit `INT` is a number. Declare a column `INT4` (or
+  `INT2`) for a number, or convert the value yourself (`Number(row.id)`, `BigInt(row.id)`)
+  (newsql-t149).
 - Inside a transaction (`transaction(...)`, `@Transactional`) `db.activeNative()` is the pg
   `PoolClient` that holds it, as on `@leyyo/sql-postgres`, for statements of an ORM or a query
   builder that must run in it; never commit, roll back or release it (the rules are in the README

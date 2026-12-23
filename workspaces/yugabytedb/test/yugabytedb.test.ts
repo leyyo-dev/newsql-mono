@@ -257,21 +257,22 @@ describe('knex', () => {
     assert.equal(kx.type, 'yugabytedb');
   });
 
-  test.skipIf(!isSet)(
-    '[newsql-t98] runs on a connection of its own, read from the config',
-    async () => {
+  describe.skipIf(!isSet)('on the server', () => {
+    vitestKit.useRealRun({
+      package: '@leyyo/newsql-yugabytedb',
+      target: 'YugabyteDB (yugabytedb/yugabyte:latest)',
+      kind: 'container',
+    });
+    test('[newsql-t98] runs on a connection of its own, read from the config', async () => {
       config.load({ sources: [envSource()] });
       const kx = SqlKnex.create().configure('yugabytedb').attach();
       await new SqlKnexHost().resolve();
       assert.equal(kx.isOwned, true);
       const rows: unknown = await kx.native.raw('SELECT 1 AS one');
       assert.notEqual(rows, undefined);
-    },
-  );
+    });
 
-  test.skipIf(!isSet)(
-    '[newsql-t146] a transaction of the connection covers the statements of the knex, and a knex transaction inside it is a savepoint',
-    async () => {
+    test('[newsql-t146] a transaction of the connection covers the statements of the knex, and a knex transaction inside it is a savepoint', async () => {
       config.load({ sources: [envSource()] });
       const kx = SqlKnex.create().configure('yugabytedb').attach();
       await new SqlKnexHost().resolve();
@@ -302,8 +303,8 @@ describe('knex', () => {
       });
       testMatch.same(await idsOf(), [1]);
       await database.execute('DROP TABLE newsql_knex_tx_note');
-    },
-  );
+    });
+  });
 });
 
 /**
@@ -427,9 +428,13 @@ describe('a timed-out statement is stopped on the server', () => {
     assert.equal(db._configOf({ ...SQL, statementTimeoutMs: 0 }).statement_timeout, 0);
   });
 
-  test.skipIf(!isSet)(
-    '[newsql-t103] a statement past statementTimeoutMs is cancelled by YugabyteDB itself',
-    async () => {
+  describe.skipIf(!isSet)('on the server', () => {
+    vitestKit.useRealRun({
+      package: '@leyyo/newsql-yugabytedb',
+      target: 'YugabyteDB (yugabytedb/yugabyte:latest)',
+      kind: 'container',
+    });
+    test('[newsql-t103] a statement past statementTimeoutMs is cancelled by YugabyteDB itself', async () => {
       config.load({ sources: [envSource()] });
       const { host, port, database, user, password } = config.get(NewsqlYugabytedbConfig);
       const db = NewsqlYugabytedb.create('timeout')
@@ -446,8 +451,8 @@ describe('a timed-out statement is stopped on the server', () => {
       } finally {
         await db.close();
       }
-    },
-  );
+    });
+  });
 });
 
 describe('settings out of range', () => {

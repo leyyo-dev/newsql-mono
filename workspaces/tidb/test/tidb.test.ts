@@ -152,21 +152,22 @@ describe('knex', () => {
     assert.equal(kx.type, 'tidb');
   });
 
-  test.skipIf(!isSet)(
-    '[newsql-t80] runs on a connection of its own, read from the config',
-    async () => {
+  describe.skipIf(!isSet)('on the server', () => {
+    vitestKit.useRealRun({
+      package: '@leyyo/newsql-tidb',
+      target: 'TiDB (pingcap/tidb:latest)',
+      kind: 'container',
+    });
+    test('[newsql-t80] runs on a connection of its own, read from the config', async () => {
       config.load({ sources: [envSource()] });
       const kx = SqlKnex.create().configure('tidb').attach();
       await new SqlKnexHost().resolve();
       assert.equal(kx.isOwned, true);
       const rows: unknown = await kx.native.raw('SELECT 1 AS one');
       assert.notEqual(rows, undefined);
-    },
-  );
+    });
 
-  test.skipIf(!isSet)(
-    '[newsql-t147] a transaction of the connection covers the statements of the knex, and a knex transaction inside it is a savepoint',
-    async () => {
+    test('[newsql-t147] a transaction of the connection covers the statements of the knex, and a knex transaction inside it is a savepoint', async () => {
       config.load({ sources: [envSource()] });
       const kx = SqlKnex.create().configure('tidb').attach();
       await new SqlKnexHost().resolve();
@@ -197,8 +198,8 @@ describe('knex', () => {
       });
       testMatch.same(await idsOf(), [1]);
       await database.execute('DROP TABLE newsql_knex_tx_note');
-    },
-  );
+    });
+  });
 });
 
 describe.skipIf(!isSet)('transactions', () => {
@@ -320,11 +321,15 @@ describe('a timed-out statement is stopped on the server', () => {
     assert.equal(config.get(NewsqlTidbConfig).killTimeoutMs, undefined);
   });
 
-  // TiDB answers KILL QUERY on any of its servers (global kill, on by default since 6.1); the kill
-  // is `killQuery` of @leyyo/sql-mysql.
-  test.skipIf(!isSet)(
-    '[newsql-t85] a statement past statementTimeoutMs no longer runs on TiDB',
-    async () => {
+  describe.skipIf(!isSet)('on the server', () => {
+    vitestKit.useRealRun({
+      package: '@leyyo/newsql-tidb',
+      target: 'TiDB (pingcap/tidb:latest)',
+      kind: 'container',
+    });
+    // TiDB answers KILL QUERY on any of its servers (global kill, on by default since 6.1); the kill
+    // is `killQuery` of @leyyo/sql-mysql.
+    test('[newsql-t85] a statement past statementTimeoutMs no longer runs on TiDB', async () => {
       config.load({ sources: [envSource()] });
       const { host, port, database, user, password } = config.get(NewsqlTidbConfig);
       const db = NewsqlTidb.create('kill')
@@ -344,8 +349,8 @@ describe('a timed-out statement is stopped on the server', () => {
       } finally {
         await db.close();
       }
-    },
-  );
+    });
+  });
 });
 
 describe('settings out of range', () => {

@@ -120,6 +120,12 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
   reads the constraint from the message (`violates unique constraint "x"`) and the fields come
   from `.uniques(...)`. Looking the table and columns up in the catalog on every clash was left
   out: a second query on the error path, which may run in an aborted transaction.
+- Integers of CockroachDB (2026-12-23, newsql-148; taken by Claude): its `INT` is `INT8` (64-bit,
+  `default_int_size`), which pg gives as a string, where PostgreSQL's and YugabyteDB's `INT` is
+  32-bit and a number. The driver sets no type parser: rows come back as the library gives them
+  (the rule of `@leyyo/sql`), and a parser that turned an `INT8` into a number would lose digits
+  beyond 2^53. The knex test (`newsql-t145`) had assumed a number for an `INT` column; it declares
+  `INT4` now, and `newsql-t149` states the contract on the server.
 - A transaction the database asks to retry is `SqlDeadlockError` (409, "retrying may help"):
   CockroachDB `40001`, YugabyteDB `40001` and its `XX000` DocDB conflicts, TiDB 9007, 8022, 8002,
   8027, 8028, Spanner `ABORTED`. A node, tablet, PD or TiKV that cannot answer is
