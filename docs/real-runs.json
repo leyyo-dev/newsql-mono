@@ -1,0 +1,36 @@
+{
+  "runs": [
+    {
+      "package": "@leyyo/newsql-tidb",
+      "target": "TiDB (pingcap/tidb:latest)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 19
+    },
+    {
+      "package": "@leyyo/newsql-cockroachdb",
+      "target": "CockroachDB (cockroachdb/cockroach:latest)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 18
+    },
+    {
+      "package": "@leyyo/newsql-yugabytedb",
+      "target": "YugabyteDB (yugabytedb/yugabyte:latest)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 18
+    },
+    {
+      "package": "@leyyo/newsql-spanner",
+      "target": "Cloud Spanner emulator (gcr.io/cloud-spanner-emulator/emulator:latest)",
+      "kind": "emulator",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 45
+    }
+  ]
+}
