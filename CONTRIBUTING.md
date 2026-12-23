@@ -93,6 +93,11 @@ standard TC39 decorators, `@leyyo/core` imported first.
   `docker compose -f ~/projects/leyyo/docker-compose/test-containers/compose.yaml --profile cockroach up -d`.
 - CockroachDB on a slow Docker disk may stop with a "disk stall". The Spanner emulator answers a
   failing statement after seconds, so its suite runs with long timeouts.
+- A run against the real servers is recorded in `docs/real-runs.json`: every suite gated on a
+  server's keys says what it runs against (`vitestKit.useRealRun(...)` of `@leyyo/test/vitest`,
+  first in its `describe`). Record with a full run, the server keys set and `LEYYO_REAL_RUNS=1`
+  (`LEYYO_REAL_RUNS=1 npm test`), never with a filter (`-t`, one file): the line counts the tests
+  that ran. Without the switch nothing is written.
 
 ## Before committing
 

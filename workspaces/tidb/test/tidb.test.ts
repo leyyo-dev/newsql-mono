@@ -17,6 +17,7 @@ import { SqlMysql } from '@leyyo/sql-mysql';
 import { NewsqlTidb, NewsqlTidbConfig } from '@leyyo/newsql-tidb';
 import '@leyyo/newsql-tidb/knex';
 import { knexes, SqlKnex, SqlKnexHost, sqlKnexTypes } from '@leyyo/sql-knex';
+import { vitestKit } from '@leyyo/test/vitest';
 import { attachHere, createHere } from './fixtures/attacher.ts';
 import { migrateCheck } from '../../base/test/migrate-check.ts';
 
@@ -37,6 +38,11 @@ interface Opener {
 const SQL: SqlServerOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
 
 describe.skipIf(!isSet)('TiDB server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/newsql-tidb',
+    target: 'TiDB (pingcap/tidb:latest)',
+    kind: 'container',
+  });
   beforeAll(() => {
     config.load({ sources: [envSource()] });
   });
@@ -196,6 +202,11 @@ describe('knex', () => {
 });
 
 describe.skipIf(!isSet)('transactions', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/newsql-tidb',
+    target: 'TiDB (pingcap/tidb:latest)',
+    kind: 'container',
+  });
   beforeAll(() => {
     config.load({ sources: [envSource()] });
   });
@@ -382,6 +393,11 @@ describe('settings out of range', () => {
 });
 
 describe.skipIf(!isSet)('migrations', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/newsql-tidb',
+    target: 'TiDB (pingcap/tidb:latest)',
+    kind: 'container',
+  });
   beforeAll(() => {
     config.load({ sources: [envSource()] });
   });

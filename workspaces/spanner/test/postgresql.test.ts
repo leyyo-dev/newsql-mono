@@ -7,6 +7,7 @@ import { sqlSuite } from '@leyyo/sql-testing';
 import { NEWSQL_SPANNER_CONFIG, NewsqlSpanner, NewsqlSpannerParam } from '@leyyo/newsql-spanner';
 import type { Transaction } from '@google-cloud/spanner';
 import { spanner } from '@leyyo/newsql-spanner/sdk';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // The PostgreSQL dialect through `emulatorHost`, with SPANNER_EMULATOR_HOST taken away: the host
 // of the emulator comes from the variable when it is set, and runs this file; the connections of
@@ -66,6 +67,11 @@ async function prepare(): Promise<void> {
 describe.skipIf(emulator === undefined)(
   'PostgreSQL dialect on the emulator, through emulatorHost',
   () => {
+    vitestKit.useRealRun({
+      package: '@leyyo/newsql-spanner',
+      target: 'Cloud Spanner emulator (gcr.io/cloud-spanner-emulator/emulator:latest)',
+      kind: 'emulator',
+    });
     beforeAll(prepare, 60_000);
 
     sqlSuite(2, {

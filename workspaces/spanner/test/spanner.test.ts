@@ -36,6 +36,7 @@ import {
 } from '@leyyo/newsql-spanner';
 import type { Transaction } from '@google-cloud/spanner';
 import { spanner } from '@leyyo/newsql-spanner/sdk';
+import { vitestKit } from '@leyyo/test/vitest';
 import { attachHere, createHere } from './fixtures/attacher.ts';
 import { migrateCheck } from '../../base/test/migrate-check.ts';
 
@@ -78,6 +79,11 @@ async function prepare(): Promise<void> {
 }
 
 describe.skipIf(emulator === undefined)('Spanner emulator', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/newsql-spanner',
+    target: 'Cloud Spanner emulator (gcr.io/cloud-spanner-emulator/emulator:latest)',
+    kind: 'emulator',
+  });
   beforeAll(prepare, 60_000);
 
   sqlSuite(2, {
@@ -686,6 +692,11 @@ describe('parameter types', () => {
 });
 
 describe.skipIf(emulator === undefined)('null parameters on the emulator', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/newsql-spanner',
+    target: 'Cloud Spanner emulator (gcr.io/cloud-spanner-emulator/emulator:latest)',
+    kind: 'emulator',
+  });
   const TABLE = `leyyo_null_params_${String(process.pid)}_${String(Date.now())}`;
   let db: NewsqlSpanner;
 
@@ -774,6 +785,11 @@ describe.skipIf(emulator === undefined)('null parameters on the emulator', () =>
 });
 
 describe.skipIf(emulator === undefined)('the client of a read-only transaction', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/newsql-spanner',
+    target: 'Cloud Spanner emulator (gcr.io/cloud-spanner-emulator/emulator:latest)',
+    kind: 'emulator',
+  });
   let db: NewsqlSpanner;
 
   beforeAll(async () => {
@@ -853,6 +869,11 @@ describe('settings out of range', () => {
 });
 
 describe.skipIf(emulator === undefined)('migrations', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/newsql-spanner',
+    target: 'Cloud Spanner emulator (gcr.io/cloud-spanner-emulator/emulator:latest)',
+    kind: 'emulator',
+  });
   beforeAll(prepare, 60_000);
 
   afterEach(() => {

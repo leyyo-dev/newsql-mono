@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.34 (2026-12-23)
+
+tests: suites against real servers record their run with vitestKit.useRealRun (site-33)
+
 ## 2.0.33 (2026-12-23)
 
 newsql: activeNative, the client of the open transaction, on the four drivers (sql-418); lazy test follows the pool's read

@@ -4,6 +4,7 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import { SqlDuplicateError, SqlUnavailableError, sqls } from '@leyyo/sql';
 import { NewsqlSpanner, type NewsqlSpannerMutation } from '@leyyo/newsql-spanner';
 import { spanner } from '@leyyo/newsql-spanner/sdk';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Partitioned DML, mutations and stale reads on the emulator (SPANNER_EMULATOR_HOST); the offline
 // checks run without it.
@@ -74,6 +75,11 @@ describe('offline', () => {
 });
 
 describe.skipIf(emulator === undefined)('Spanner features on the emulator', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/newsql-spanner',
+    target: 'Cloud Spanner emulator (gcr.io/cloud-spanner-emulator/emulator:latest)',
+    kind: 'emulator',
+  });
   const TABLE = `leyyo_features_${String(process.pid)}_${String(Date.now())}`;
   let db: NewsqlSpanner;
 

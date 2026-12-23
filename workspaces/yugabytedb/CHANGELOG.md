@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.26 (2026-12-23)
+
+tests: suites against real servers record their run with vitestKit.useRealRun (site-33)
+
 ## 2.0.25 (2026-12-23)
 
 newsql: the knex types of CockroachDB, YugabyteDB and TiDB join an open transaction (sql-423)

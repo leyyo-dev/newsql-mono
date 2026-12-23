@@ -25,6 +25,7 @@ import { SqlPostgres } from '@leyyo/sql-postgres';
 import { NewsqlCockroachdb, NewsqlCockroachdbConfig } from '@leyyo/newsql-cockroachdb';
 import '@leyyo/newsql-cockroachdb/knex';
 import { knexes, SqlKnex, SqlKnexHost, sqlKnexTypes } from '@leyyo/sql-knex';
+import { vitestKit } from '@leyyo/test/vitest';
 import { attachHere, createHere } from './fixtures/attacher.ts';
 import { migrateCheck } from '../../base/test/migrate-check.ts';
 
@@ -45,6 +46,11 @@ interface Opener {
 const SQL: SqlServerOptions = { host: 'localhost', database: 'x', user: 'x', password: 'x' };
 
 describe.skipIf(!isSet)('CockroachDB server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/newsql-cockroachdb',
+    target: 'CockroachDB (cockroachdb/cockroach:latest)',
+    kind: 'container',
+  });
   beforeAll(() => {
     config.load({ sources: [envSource()] });
   });
@@ -398,6 +404,11 @@ describe('settings out of range', () => {
 });
 
 describe.skipIf(!isSet)('migrations', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/newsql-cockroachdb',
+    target: 'CockroachDB (cockroachdb/cockroach:latest)',
+    kind: 'container',
+  });
   beforeAll(() => {
     config.load({ sources: [envSource()] });
   });
