@@ -118,22 +118,23 @@ const reports = NewsqlYugabytedb.create('reports')
 
 ## Environment variables
 
-| Key                                        | Type                 | Default    | Secret     | Aliases |
-| ------------------------------------------ | -------------------- | ---------- | ---------- | ------- |
-| `NEWSQL_YUGABYTEDB_HOST`                   | text                 | (required) |            |         |
-| `NEWSQL_YUGABYTEDB_PORT`                   | integer \| undefined | (optional) |            |         |
-| `NEWSQL_YUGABYTEDB_DATABASE`               | text                 | (required) |            |         |
-| `NEWSQL_YUGABYTEDB_USER`                   | text                 | (required) |            |         |
-| `NEWSQL_YUGABYTEDB_PASSWORD`               | text \| undefined    | (optional) | secret     |         |
-| `NEWSQL_YUGABYTEDB_POOL_MIN`               | number \| undefined  | (optional) |            |         |
-| `NEWSQL_YUGABYTEDB_POOL_MAX`               | number \| undefined  | (optional) |            |         |
-| `NEWSQL_YUGABYTEDB_POOL_IDLE_TIMEOUT_MS`   | number \| undefined  | (optional) |            |         |
-| `NEWSQL_YUGABYTEDB_CONNECT_TIMEOUT_MS`     | integer \| undefined | (optional) |            |         |
-| `NEWSQL_YUGABYTEDB_STATEMENT_TIMEOUT_MS`   | integer \| undefined | (optional) |            |         |
-| `NEWSQL_YUGABYTEDB_STREAM_IDLE_TIMEOUT_MS` | integer \| undefined | (optional) |            |         |
-| `NEWSQL_YUGABYTEDB_SSL`                    | boolean \| undefined | (optional) |            |         |
-| `NEWSQL_YUGABYTEDB_INSECURE_REASON`        | text \| undefined    | undefined  | (optional) |         |     |
-| `NEWSQL_YUGABYTEDB_EAGER`                  | boolean \| undefined | (optional) |            |         |
+| Key                                         | Type                 | Default    | Secret | Aliases |
+| ------------------------------------------- | -------------------- | ---------- | ------ | ------- |
+| `NEWSQL_YUGABYTEDB_HOST`                    | text                 | (required) |        |         |
+| `NEWSQL_YUGABYTEDB_PORT`                    | integer \| undefined | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_DATABASE`                | text                 | (required) |        |         |
+| `NEWSQL_YUGABYTEDB_USER`                    | text                 | (required) |        |         |
+| `NEWSQL_YUGABYTEDB_PASSWORD`                | text \| undefined    | (optional) | secret |         |
+| `NEWSQL_YUGABYTEDB_POOL_MIN`                | integer \| undefined | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_POOL_MAX`                | integer \| undefined | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_POOL_IDLE_TIMEOUT_MS`    | integer \| undefined | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_POOL_ACQUIRE_TIMEOUT_MS` | integer              | `10000`    |        |         |
+| `NEWSQL_YUGABYTEDB_CONNECT_TIMEOUT_MS`      | integer \| undefined | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_STATEMENT_TIMEOUT_MS`    | integer \| undefined | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_STREAM_IDLE_TIMEOUT_MS`  | integer \| undefined | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_SSL`                     | boolean \| undefined | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_INSECURE_REASON`         | text \| undefined    | (optional) |        |         |
+| `NEWSQL_YUGABYTEDB_EAGER`                   | boolean \| undefined | (optional) |        |         |
 
 Read only when an instance is configured with the config of the driver (on demand); an instance named other than `main` reads the same keys with its name after the prefix.
 

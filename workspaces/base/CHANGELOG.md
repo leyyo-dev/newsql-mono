@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.28 (2026-12-24)
+
+READMEs: the lists of environment keys, errors, codes and literals written by leyyo-build lists and checked with the others (broker-11)
+
 ## 2.0.27 (2026-12-23)
 
 newsql: activeNative, the client of the open transaction, on the four drivers (sql-418); lazy test follows the pool's read
