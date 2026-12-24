@@ -1,7 +1,8 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { ServiceUnavailableError, TooManyRequestsError } from '@leyyo/core';
+import { errorTexts, ServiceUnavailableError, TooManyRequestsError } from '@leyyo/core';
+import { testMatch } from '@leyyo/core/testing';
 import { NewsqlQuotaError } from '@leyyo/newsql';
 import { SqlQuotaError } from '@leyyo/sql';
 
@@ -29,5 +30,37 @@ describe('errors', () => {
     assert.ok(error instanceof SqlQuotaError);
     assert.ok(error instanceof TooManyRequestsError);
     assert.equal(error.name, 'NewsqlQuotaError');
+  });
+
+  test('[newsql-t155] a quota answers a caller with no connection or driver, while the service reads them', () => {
+    const error = NewsqlQuotaError.from(new Error('busy'), {
+      connection: 'main',
+      driver: 'tidb',
+      op: 'execute',
+    });
+    testMatch.like(error.params, { connection: 'main', driver: 'tidb', op: 'execute' });
+    assert.ok(error.message.includes('main'));
+    const json = error.toPublicJSON();
+    assert.deepEqual(json.params, { op: 'execute' });
+    assert.equal(
+      json.message,
+      'NewSQL database refused the statement: a limit was reached (execute)',
+    );
+    assert.equal(errorTexts.localize(error), json.message);
+  });
+
+  test('[newsql-t156] NewsqlQuotaError keeps every internal param of @leyyo/sql out of an answer', () => {
+    const error = new NewsqlQuotaError({
+      connection: 'main',
+      driver: 'spanner',
+      database: 'shop',
+      constraint: 'uq_name',
+      table: 'users',
+      fields: ['email'],
+      op: 'execute',
+    });
+    assert.deepEqual(error.toPublicJSON().params, { op: 'execute' });
+    assert.deepEqual(new SqlQuotaError(error.params).toPublicJSON().params, { op: 'execute' });
+    assert.equal(error.params['table'], 'users');
   });
 });
