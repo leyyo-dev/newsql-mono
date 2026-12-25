@@ -1,3 +1,4 @@
+// leyyo-define:value-form -- the type names of `@google-cloud/spanner`
 // leyyo-define:literal
 const ITEMS = [
   'bool',

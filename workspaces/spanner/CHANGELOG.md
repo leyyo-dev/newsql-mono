@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.37 (2026-12-25)
+
+the reason of the value form of literals (lit.2.3)
+
 ## 2.0.36 (2026-12-25)
 
 newsql: opening and closing at the same time, retries of transactions
