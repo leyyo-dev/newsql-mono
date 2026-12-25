@@ -78,7 +78,7 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
   (10 s), statement (5 min) and stream idle (60 s) from `NewsqlServerConfig`; Spanner bounds a
   statement, the begin and commit of a transaction and a DML statement's own retries with
   `statementTimeoutMs` (5 min), the wait for a schema change with `schemaTimeoutMs` (30 min) and
-  the wait for a session with `acquireTimeoutMs` (10 s). A schema change has a ceiling of its own
+  the wait for a session with `acquireTimeoutMs` (15 s). A schema change has a ceiling of its own
   (2026-11-16): a change and its backfill (a new index, a check over a large table) can run far
   longer than a statement, and 5 minutes would cut normal work short.
 - A client-side timeout also stops the work on the server (2026-11-16). CockroachDB and
