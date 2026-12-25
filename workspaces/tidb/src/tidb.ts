@@ -106,8 +106,8 @@ export class NewsqlTidb extends SqlMysql implements NewsqlBase<Pool, NewsqlTidbO
   }
 
   /** Opens with the default port when neither the options nor `.native(...)` give one. */
-  protected override open(options: NewsqlTidbOptions): Promise<Pool> {
-    return super.open(newsqlPorts.withDefault(options, this.$leyyo.library, DEFAULT_PORT));
+  protected override open(options: NewsqlTidbOptions, signal?: AbortSignal): Promise<Pool> {
+    return super.open(newsqlPorts.withDefault(options, this.$leyyo.library, DEFAULT_PORT), signal);
   }
 
   /**

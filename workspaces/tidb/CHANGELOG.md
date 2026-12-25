@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.30 (2026-12-25)
+
+newsql: opening and closing at the same time, retries of transactions
+
 ## 2.0.29 (2026-12-24)
 
 READMEs: the lists of environment keys, errors, codes and literals written by leyyo-build lists and checked with the others (broker-11)

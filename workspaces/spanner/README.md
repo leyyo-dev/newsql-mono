@@ -124,7 +124,7 @@ library before its first statement either.
   (`SqlTimeoutError` when it takes longer, and the connection stays up). A change past it is
   cancelled on the server (`CancelOperation`) without the caller waiting, within `cancelTimeoutMs`
   (5 seconds when missing, `0` turns the limit off); a cancel that fails is logged as a warning.
-  A change that finished before the cancel arrived stays. `acquireTimeoutMs` (10 seconds
+  A change that finished before the cancel arrived stays. `acquireTimeoutMs` (15 seconds
   when missing, `0` waits as long as it takes) bounds the wait for a session of the library's
   pool.
 - `transaction(work)` is a read-write transaction of Spanner (`getTransaction`), a read-only one

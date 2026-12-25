@@ -380,13 +380,13 @@ describe('transactions', () => {
     testMatch.same(tx.commit.mock.calls, [[{ gaxOptions: { timeout: 50 } }]]);
   });
 
-  test('[newsql-t51] statements wait 5 minutes and sessions 10 seconds by default; 0 turns them off', () => {
+  test('[newsql-t51] statements wait 5 minutes and sessions 15 seconds by default; 0 turns them off', () => {
     const db = NewsqlSpanner.create().configure({ instance: 'i', database: 'd' }).attach();
     const internals = db as unknown as Internals;
     const options = { instance: 'i', database: 'd' };
     assert.equal(internals._statementTimeoutOf.call(db, options), 300_000);
     assert.equal(internals._statementTimeoutOf.call(db, { ...options, statementTimeoutMs: 0 }), 0);
-    assert.equal(internals._sessionTimeoutOf.call(db, options), 10_000);
+    assert.equal(internals._sessionTimeoutOf.call(db, options), 15_000);
     assert.equal(
       internals._sessionTimeoutOf.call(db, { ...options, acquireTimeoutMs: 0 }),
       Infinity,

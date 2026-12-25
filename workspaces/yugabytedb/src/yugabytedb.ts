@@ -98,8 +98,8 @@ export class NewsqlYugabytedb
   }
 
   /** Opens with the default port when neither the options nor `.native(...)` give one. */
-  protected override open(options: NewsqlYugabytedbOptions): Promise<Pool> {
-    return super.open(newsqlPorts.withDefault(options, this.$leyyo.library, DEFAULT_PORT));
+  protected override open(options: NewsqlYugabytedbOptions, signal?: AbortSignal): Promise<Pool> {
+    return super.open(newsqlPorts.withDefault(options, this.$leyyo.library, DEFAULT_PORT), signal);
   }
 
   /** A DocDB error whose result is unknown (an expired or timed-out write) may have been done. */

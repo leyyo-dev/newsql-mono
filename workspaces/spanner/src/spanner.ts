@@ -240,6 +240,9 @@ export class NewsqlSpanner
     });
   }
 
+  /** `open` follows the signal, so `close` need not wait for a server that never answers. */
+  protected override readonly canAbortOpen = true;
+
   /**
    * Loads `@google-cloud/spanner`, makes the client and runs `SELECT 1`; called at start for an
    * eager connection, else by its first statement, so an application whose connection never opens
@@ -250,7 +253,8 @@ export class NewsqlSpanner
    * @throws {DeveloperError} `leyyo.cloud.gcp.invalid-credentials` when `credentialsJson` is not a
    * JSON object.
    */
-  protected async open(options: NewsqlSpannerOptions): Promise<Database> {
+  protected async open(options: NewsqlSpannerOptions, signal?: AbortSignal): Promise<Database> {
+    signal?.throwIfAborted();
     const timeout = this._statementTimeoutOf(options);
     this._timeoutMs = timeout > 0 ? timeout : undefined;
     const schemaTimeout = this._schemaTimeoutOf(options);
@@ -288,12 +292,29 @@ export class NewsqlSpanner
     const database = spanner
       .instance(options.instance)
       .database(options.database, { acquireTimeout: this._sessionTimeoutOf(options) });
+    const canceled = Promise.withResolvers<never>();
+    const onAbort = (): void => {
+      canceled.reject(
+        new SqlUnavailableError({ connection: this.name, driver: this.tech, op: 'connect' }),
+      );
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted === true) {
+      onAbort();
+    }
     try {
-      await database.run({ sql: 'SELECT 1', ...this._gax() });
+      await Promise.race([database.run({ sql: 'SELECT 1', ...this._gax() }), canceled.promise]);
     } catch (e) {
-      await database.close().catch(() => undefined);
-      await spanner.close().catch(() => undefined);
+      const closing = (async () => {
+        await database.close().catch(() => undefined);
+        await spanner.close().catch(() => undefined);
+      })();
+      if (signal?.aborted !== true) {
+        await closing;
+      }
       throw e;
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
     }
     this._spanner = spanner;
     return database;

@@ -48,7 +48,7 @@ export interface NewsqlSpannerOptions extends GcpCredentialsOptions {
   readonly schemaTimeoutMs?: number | undefined;
   /**
    * How long a caller waits for a session of the library's pool; `SQL_TIMEOUT_DEFAULTS.acquireMs`
-   * (10 seconds) when missing, `0` waits as long as it takes.
+   * (15 seconds) when missing, `0` waits as long as it takes.
    */
   readonly acquireTimeoutMs?: number | undefined;
   /**
@@ -112,7 +112,7 @@ export class NewsqlSpannerConfig
   /** `NEWSQL_SPANNER_SCHEMA_TIMEOUT_MS`; 30 minutes when missing, `0` turns it off. */
   @Field('leyyo.core.Integer | undefined')
   schemaTimeoutMs: number | undefined;
-  /** `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`; 10 seconds when missing, `0` turns it off. */
+  /** `NEWSQL_SPANNER_ACQUIRE_TIMEOUT_MS`; 15 seconds when missing, `0` turns it off. */
   @Field('leyyo.core.Integer | undefined')
   acquireTimeoutMs: number | undefined;
   /** `NEWSQL_SPANNER_CANCEL_TIMEOUT_MS`; 5 seconds when missing, `0` turns it off. */

@@ -68,4 +68,34 @@ export function serverHooksSuite(target: ServerHooksTarget): void {
       assert.ok(!JSON.stringify(event).includes('Foobar123'));
     });
   });
+
+  describe('the open', () => {
+    test('[newsql-t157] an abort of the open reaches the driver below', async () => {
+      const below = Object.getPrototypeOf(target.driver.prototype) as {
+        open(options: unknown, signal?: AbortSignal): Promise<unknown>;
+      };
+      const open = vi.spyOn(below, 'open').mockImplementation(
+        (_options, signal) =>
+          new Promise((_resolve, reject) => {
+            signal?.addEventListener('abort', () => {
+              reject(signal.reason as Error);
+            });
+          }),
+      );
+      onTestFinished(() => {
+        vi.restoreAllMocks();
+      });
+      const db = target.driver
+        .create()
+        .configure({ host: 'db.local', database: 'app', user: target.user, password: 'p' })
+        .attach();
+      const stop = new AbortController();
+      const connecting = db.connect(stop.signal);
+      await testTool.settle();
+      stop.abort();
+      await assert.rejects(connecting);
+      assert.equal(open.mock.calls.length, 1);
+      assert.equal(open.mock.calls[0]?.[1]?.aborted, true);
+    });
+  });
 }

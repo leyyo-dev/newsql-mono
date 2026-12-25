@@ -76,8 +76,8 @@ export class NewsqlCockroachdb
   }
 
   /** Opens with the default port when neither the options nor `.native(...)` give one. */
-  protected override open(options: NewsqlCockroachdbOptions): Promise<Pool> {
-    return super.open(newsqlPorts.withDefault(options, this.$leyyo.library, DEFAULT_PORT));
+  protected override open(options: NewsqlCockroachdbOptions, signal?: AbortSignal): Promise<Pool> {
+    return super.open(newsqlPorts.withDefault(options, this.$leyyo.library, DEFAULT_PORT), signal);
   }
 
   /** `40003` (StatementCompletionUnknown): the statement may have been committed anyway. */
