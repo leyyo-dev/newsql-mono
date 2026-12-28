@@ -124,7 +124,7 @@ const reports = NewsqlTidb.create('reports')
 | `NEWSQL_TIDB_POOL_MIN`                | integer \| undefined | (optional) |        |         |
 | `NEWSQL_TIDB_POOL_MAX`                | integer \| undefined | (optional) |        |         |
 | `NEWSQL_TIDB_POOL_IDLE_TIMEOUT_MS`    | integer \| undefined | (optional) |        |         |
-| `NEWSQL_TIDB_POOL_ACQUIRE_TIMEOUT_MS` | integer              | `10000`    |        |         |
+| `NEWSQL_TIDB_POOL_ACQUIRE_TIMEOUT_MS` | integer              | `15000`    |        |         |
 | `NEWSQL_TIDB_CONNECT_TIMEOUT_MS`      | integer \| undefined | (optional) |        |         |
 | `NEWSQL_TIDB_STATEMENT_TIMEOUT_MS`    | integer \| undefined | (optional) |        |         |
 | `NEWSQL_TIDB_STREAM_IDLE_TIMEOUT_MS`  | integer \| undefined | (optional) |        |         |

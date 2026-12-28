@@ -4,7 +4,8 @@ import { defineLiteral } from '@leyyo/core';
 import { NewsqlSpannerDialectItems } from './newsql-spanner-dialect.ts';
 import { NewsqlSpannerMutationKindItems } from './newsql-spanner-mutation-kind.ts';
 import { NewsqlSpannerTypeNameItems } from './newsql-spanner-type-name.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-defineLiteral(NewsqlSpannerTypeNameItems, 'leyyo.newsql.spanner.NewsqlSpannerTypeName');
-defineLiteral(NewsqlSpannerDialectItems, 'leyyo.newsql.spanner.NewsqlSpannerDialect');
-defineLiteral(NewsqlSpannerMutationKindItems, 'leyyo.newsql.spanner.NewsqlSpannerMutationKind');
+defineLiteral(NewsqlSpannerTypeNameItems, FQN.of('NewsqlSpannerTypeName'));
+defineLiteral(NewsqlSpannerDialectItems, FQN.of('NewsqlSpannerDialect'));
+defineLiteral(NewsqlSpannerMutationKindItems, FQN.of('NewsqlSpannerMutationKind'));

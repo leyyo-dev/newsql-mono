@@ -124,7 +124,7 @@ const reports = NewsqlCockroachdb.create('reports')
 | `NEWSQL_COCKROACHDB_POOL_MIN`                | integer \| undefined | (optional) |        |         |
 | `NEWSQL_COCKROACHDB_POOL_MAX`                | integer \| undefined | (optional) |        |         |
 | `NEWSQL_COCKROACHDB_POOL_IDLE_TIMEOUT_MS`    | integer \| undefined | (optional) |        |         |
-| `NEWSQL_COCKROACHDB_POOL_ACQUIRE_TIMEOUT_MS` | integer              | `10000`    |        |         |
+| `NEWSQL_COCKROACHDB_POOL_ACQUIRE_TIMEOUT_MS` | integer              | `15000`    |        |         |
 | `NEWSQL_COCKROACHDB_CONNECT_TIMEOUT_MS`      | integer \| undefined | (optional) |        |         |
 | `NEWSQL_COCKROACHDB_STATEMENT_TIMEOUT_MS`    | integer \| undefined | (optional) |        |         |
 | `NEWSQL_COCKROACHDB_STREAM_IDLE_TIMEOUT_MS`  | integer \| undefined | (optional) |        |         |

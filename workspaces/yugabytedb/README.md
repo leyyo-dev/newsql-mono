@@ -128,7 +128,7 @@ const reports = NewsqlYugabytedb.create('reports')
 | `NEWSQL_YUGABYTEDB_POOL_MIN`                | integer \| undefined | (optional) |        |         |
 | `NEWSQL_YUGABYTEDB_POOL_MAX`                | integer \| undefined | (optional) |        |         |
 | `NEWSQL_YUGABYTEDB_POOL_IDLE_TIMEOUT_MS`    | integer \| undefined | (optional) |        |         |
-| `NEWSQL_YUGABYTEDB_POOL_ACQUIRE_TIMEOUT_MS` | integer              | `10000`    |        |         |
+| `NEWSQL_YUGABYTEDB_POOL_ACQUIRE_TIMEOUT_MS` | integer              | `15000`    |        |         |
 | `NEWSQL_YUGABYTEDB_CONNECT_TIMEOUT_MS`      | integer \| undefined | (optional) |        |         |
 | `NEWSQL_YUGABYTEDB_STATEMENT_TIMEOUT_MS`    | integer \| undefined | (optional) |        |         |
 | `NEWSQL_YUGABYTEDB_STREAM_IDLE_TIMEOUT_MS`  | integer \| undefined | (optional) |        |         |

@@ -2,9 +2,10 @@ import { Config } from '@leyyo/core';
 import { NewsqlServerConfig } from '@leyyo/newsql';
 import { sqlLimits } from '@leyyo/sql';
 import type { SqlPostgresOptions } from '@leyyo/sql-postgres';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `NewsqlYugabytedbConfig`, its token in `.configure(...)`. */
-export const NEWSQL_YUGABYTEDB_CONFIG = 'leyyo.newsql.yugabytedb.NewsqlYugabytedbConfig';
+export const NEWSQL_YUGABYTEDB_CONFIG = FQN.of('NewsqlYugabytedbConfig');
 
 /** The options of a YugabyteDB connection: those of the PostgresSQL driver it speaks through. */
 export type NewsqlYugabytedbOptions = SqlPostgresOptions;

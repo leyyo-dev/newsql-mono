@@ -1,6 +1,6 @@
 import { ErrorDef } from '@leyyo/core';
 import { SqlQuotaError } from '@leyyo/sql';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * A quota or a limit of the database stopped the statement: too many requests, no session or

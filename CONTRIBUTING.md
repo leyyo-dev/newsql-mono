@@ -52,7 +52,7 @@ standard TC39 decorators, `@leyyo/core` imported first.
 - Hooks come from `SqlBase` of `@leyyo/sql` (`sqls.hook(...)`, `docs/hooks.md` of
   leyyo/common-mono): a driver adds no code for them; secrets are the `@Secret()` fields of its
   config, which `NewsqlServerConfig` marks.
-- Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
+- Every package registers itself with `packageGuard` in `src/leyyo/guard.ts`, the first import of its
   `index.ts`, with `import.meta.url`, so only the application attaches its connections. A driver
   built on a driver of sql-mono declares the packages its setup extends:
   `buildsOn: ['@leyyo/sql-postgres', '@leyyo/sql']` (TiDB: `@leyyo/sql-mysql`); `@leyyo/sql` is

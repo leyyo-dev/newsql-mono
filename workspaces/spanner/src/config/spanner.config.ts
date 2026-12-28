@@ -9,9 +9,10 @@ import { sqlLimits } from '@leyyo/sql';
 import { gcpCredentials, type GcpCredentialsOptions } from '@leyyo/cloud-gcp';
 import '../literals.ts';
 import type { NewsqlSpannerDialect } from '../newsql-spanner-dialect.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `NewsqlSpannerConfig`, its token in `.configure(...)`. */
-export const NEWSQL_SPANNER_CONFIG = 'leyyo.newsql.spanner.NewsqlSpannerConfig';
+export const NEWSQL_SPANNER_CONFIG = FQN.of('NewsqlSpannerConfig');
 
 /**
  * The options of a Spanner connection: which database, instead of a host and a user, and the

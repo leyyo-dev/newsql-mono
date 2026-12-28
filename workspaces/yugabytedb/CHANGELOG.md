@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.30 (2026-12-28)
+
+the leyyo files stand in src/leyyo/ and names are FQN.of (fil.2); the system files are the ones every repository shares (tol.3.1); every lint rule of leyyo is on
+
 ## 2.0.29 (2026-12-25)
 
 newsql: opening and closing at the same time, retries of transactions

@@ -2,9 +2,10 @@ import { Config, Field } from '@leyyo/core';
 import { NewsqlServerConfig } from '@leyyo/newsql';
 import { sqlLimits } from '@leyyo/sql';
 import type { SqlMysqlOptions } from '@leyyo/sql-mysql';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `NewsqlTidbConfig`, its token in `.configure(...)`. */
-export const NEWSQL_TIDB_CONFIG = 'leyyo.newsql.tidb.NewsqlTidbConfig';
+export const NEWSQL_TIDB_CONFIG = FQN.of('NewsqlTidbConfig');
 
 /** The options of a TiDB connection: those of the MysqlSQL driver it speaks through. */
 export type NewsqlTidbOptions = SqlMysqlOptions;
