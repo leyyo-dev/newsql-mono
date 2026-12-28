@@ -1,7 +1,7 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { errorTexts, ServiceUnavailableError, TooManyRequestsError } from '@leyyo/core';
+import { errorI18n, ServiceUnavailableError, TooManyRequestsError } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
 import { NewsqlQuotaError } from '@leyyo/newsql';
 import { SqlQuotaError } from '@leyyo/sql';
@@ -46,7 +46,7 @@ describe('errors', () => {
       json.message,
       'NewSQL database refused the statement: a limit was reached (execute)',
     );
-    assert.equal(errorTexts.localize(error), json.message);
+    assert.equal(errorI18n.localize(error), json.message);
   });
 
   test('[newsql-t156] NewsqlQuotaError keeps every internal param of @leyyo/sql out of an answer', () => {
