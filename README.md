@@ -37,13 +37,13 @@ and the same error classes. The base
 package `@leyyo/newsql` holds what the drivers share (`NewsqlBase`, `NewsqlServerConfig`); there is
 no pool of its own. Each workspace versions on its own.
 
-| Workspace   | Folder                   | Package                     | What it is                                              |
-| ----------- | ------------------------ | --------------------------- | ------------------------------------------------------- |
-| base        | `workspaces/base`        | `@leyyo/newsql`             | `NewsqlBase` and the server config of the drivers       |
-| cockroachdb | `workspaces/cockroachdb` | `@leyyo/newsql-cockroachdb` | CockroachDB, on the `pg` of `@leyyo/sql-postgres`       |
-| yugabytedb  | `workspaces/yugabytedb`  | `@leyyo/newsql-yugabytedb`  | YugabyteDB (YSQL), on the `pg` of `@leyyo/sql-postgres` |
-| tidb        | `workspaces/tidb`        | `@leyyo/newsql-tidb`        | TiDB, on the `mysql2` of `@leyyo/sql-mysql`             |
-| spanner     | `workspaces/spanner`     | `@leyyo/newsql-spanner`     | Google Cloud Spanner, on `@google-cloud/spanner`        |
+| Workspace                                                                                | Package                                                                                | What it is                                              |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| [base](https://github.com/leyyo-dev/newsql-mono/tree/main/workspaces/base)               | [`@leyyo/newsql`](https://www.npmjs.com/package/@leyyo/newsql)                         | `NewsqlBase` and the server config of the drivers       |
+| [cockroachdb](https://github.com/leyyo-dev/newsql-mono/tree/main/workspaces/cockroachdb) | [`@leyyo/newsql-cockroachdb`](https://www.npmjs.com/package/@leyyo/newsql-cockroachdb) | CockroachDB, on the `pg` of `@leyyo/sql-postgres`       |
+| [yugabytedb](https://github.com/leyyo-dev/newsql-mono/tree/main/workspaces/yugabytedb)   | [`@leyyo/newsql-yugabytedb`](https://www.npmjs.com/package/@leyyo/newsql-yugabytedb)   | YugabyteDB (YSQL), on the `pg` of `@leyyo/sql-postgres` |
+| [tidb](https://github.com/leyyo-dev/newsql-mono/tree/main/workspaces/tidb)               | [`@leyyo/newsql-tidb`](https://www.npmjs.com/package/@leyyo/newsql-tidb)               | TiDB, on the `mysql2` of `@leyyo/sql-mysql`             |
+| [spanner](https://github.com/leyyo-dev/newsql-mono/tree/main/workspaces/spanner)         | [`@leyyo/newsql-spanner`](https://www.npmjs.com/package/@leyyo/newsql-spanner)         | Google Cloud Spanner, on `@google-cloud/spanner`        |
 
 ## Commands
 
