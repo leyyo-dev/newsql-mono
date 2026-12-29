@@ -20,6 +20,8 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+_Adapters that connect NewSQL databases through Leyyo’s SQL layer._
+
 🟩 leyyo
 🟩 monorepo
 
