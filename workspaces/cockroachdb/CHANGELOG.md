@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.31 (2026-12-29)
+
+docs: the pool waits 15 s for a connection, 40003 is marked ambiguous
+
 ## 2.0.30 (2026-12-28)
 
 leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)

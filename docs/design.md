@@ -75,7 +75,7 @@ NewsqlSpanner.create('catalog').configure({ projectId, instance, database }).att
   `GOOGLE_CLOUD_PROJECT` is the alias of its project.
 - Every driver has default time limits (`dsr.10.3`), the ceilings of `SQL_TIMEOUT_DEFAULTS` of
   `@leyyo/sql`, and `0` turns one off: the wire-protocol drivers take connect (10 s), acquire
-  (10 s), statement (5 min) and stream idle (60 s) from `NewsqlServerConfig`; Spanner bounds a
+  (15 s), statement (5 min) and stream idle (60 s) from `NewsqlServerConfig`; Spanner bounds a
   statement, the begin and commit of a transaction and a DML statement's own retries with
   `statementTimeoutMs` (5 min), the wait for a schema change with `schemaTimeoutMs` (30 min) and
   the wait for a session with `acquireTimeoutMs` (15 s). A schema change has a ceiling of its own

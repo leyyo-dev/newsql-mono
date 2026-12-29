@@ -156,7 +156,7 @@ const CREDENTIAL_MESSAGES = [/default credentials/i, /unable to detect a project
  * so Spanner stops a statement that runs past it; the schema timeout (30 minutes by default; `0`
  * turns it off) bounds the wait for a schema change and its backfill, which is cancelled on the
  * server when it runs past it. The wait for a session
- * of the library's pool is bounded by `acquireTimeoutMs` (`SQL_TIMEOUT_DEFAULTS.acquireMs`, 10
+ * of the library's pool is bounded by `acquireTimeoutMs` (`SQL_TIMEOUT_DEFAULTS.acquireMs`, 15
  * seconds, by default; `0` turns it off).
  */
 export class NewsqlSpanner

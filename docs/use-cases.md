@@ -72,9 +72,9 @@ await db.transaction(
 - A caller that retries on `SqlDeadlockError` never repeats an ambiguous commit.
 
 **Why it is shaped this way.** The retry runs the work again, so the work must do no more than its
-statements; the default is no retry. CockroachDB's `40003` (statement completion unknown) is still a
-plain `SqlUnavailableError`; marking it ambiguous, so that a caller retrying a 503 does not write
-twice, is planned (todo [7]).
+statements; the default is no retry. CockroachDB's `40003` (statement completion unknown) is a
+`SqlUnavailableError` marked ambiguous (`isAmbiguous: true` in its params, newsql-t125), so that a
+caller retrying a 503 can tell it apart and does not write twice.
 
 **newsql-u9**
 

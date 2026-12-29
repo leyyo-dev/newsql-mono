@@ -85,7 +85,8 @@ const reports = NewsqlCockroachdb.create('reports')
   `@InjectSql(NewsqlCockroachdb, 'main')`; `sqls.get(SqlPostgres, 'main')` finds it too.
 - A transaction CockroachDB asks to retry (`40001`, "restart transaction") is `SqlDeadlockError`;
   a statement whose result is unknown because the connection broke (`40003`) is
-  `SqlUnavailableError`. The other codes are mapped as in `@leyyo/sql-postgres`: a limit of the
+  `SqlUnavailableError` with `isAmbiguous: true` in its params, since it may have been committed
+  anyway. The other codes are mapped as in `@leyyo/sql-postgres`: a limit of the
   server (SQLSTATE class `53`: too many connections, out of memory, disk full) is `SqlQuotaError`
   (429), which leaves the connection up.
 - `statementTimeoutMs` goes to CockroachDB at connect as its `statement_timeout`, so the server
